@@ -1,7 +1,7 @@
 {
   "name": "wiki",
   "private": true,
-  "packageManager": "pnpm@12.21.0",
+  "packageManager": "pnpm@12.26.0",
   "engines": {
     "node": ">=26"
   },
@@ -17,6 +17,6 @@
   },
   "devDependencies": {
     "typescript": "7.0.2",
-    "wrangler": "4.162.0"
+    "wrangler": "4.171.0"
   }
 }
