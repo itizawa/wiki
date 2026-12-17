@@ -30,6 +30,7 @@ import { HttpError, notFound } from "../errors";
 import { changeStructure, getPrimaryTree, loadStructure, lockStructure, opsToRemovePages } from "../structure/repo";
 import { parseJson } from "../validation";
 import { findTemplate, renderTemplate } from "./templates";
+import { requireWikiAdmin } from "./wikis";
 import { tagsForPages } from "../tags/service";
 import { auditActor, writeAudit, type AuditActor } from "../audit/service";
 
@@ -660,8 +661,9 @@ export const pageRoutes = new Hono<AppEnv>()
     const { restoredPageIds, ...placed } = await db.transaction((tx) => restorePage(tx, wikiId, id, { actor: auditActor(c) }));
     return c.json({ id, restoredPages: restoredPageIds.length, ...placed });
   })
-  // ゴミ箱から完全に削除する（配下ごと。元に戻せない）
-  .delete("/:id/trash", async (c) => {
+  // ゴミ箱から完全に削除する（配下ごと。元に戻せない）。版履歴も消えて取り返しがつかないので、wiki の管理者だけ。
+  // ゴミ箱に入れる・元に戻すのは編集者もできる
+  .delete("/:id/trash", requireWikiAdmin, async (c) => {
     const { db } = c.get("deps");
     const wikiId = c.get("wiki").id;
     const { purgedPageIds, audioObjects } = await db.transaction((tx) => purgePage(tx, wikiId, c.req.param("id"), { actor: auditActor(c) }));

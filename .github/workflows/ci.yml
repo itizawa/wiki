@@ -18,6 +18,10 @@ on:
         type: boolean
         default: true
 
+# GITHUB_TOKEN はリポジトリを読むことだけに使う（キャッシュと成果物はこの権限が無くても読み書きできる）
+permissions:
+  contents: read
+
 jobs:
   check:
     # Draft の PR では動かさない。PR 以外（デプロイの前の確認）は常に動かす
