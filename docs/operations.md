@@ -321,3 +321,17 @@ X の開発者アプリ（OAuth 2.0 のクライアント）を、この管理�
 1. GitHub の Settings → Secrets and variables → Actions に、`ROUTINE_TOKEN_KEY`（`openssl rand -base64 48`。32文字以上。`SNS_TOKEN_KEY` とは別の値）を登録し、Actions の「Deploy」を実行する。手元で試すときは、`apps/api/.env` に入れる
 2. Claude Code（claude.ai/code/routines）で Routine を作り、API のトリガーを足して、URL とトークン（作ったときに一度だけ表示される）を控える
 3. 「全体の管理」の「Routine」タブから登録する
+
+Routine に渡す依頼文には、wiki が「本文を書く・直すときは、先に `get_writing_guide` で文章の指針を読む」という1行を足す（下の「文章の指針（yomiyasu）」）。
+
+## 文章の指針（yomiyasu）
+
+AI（Routine や Claude Code などの MCP クライアント）がページの本文を書く・直すときに沿う指針として、[yomiyasu](https://github.com/nanaism/yomiyasu)（AI が書いた日本語の不自然な比喩・曖昧な主述・不要な装飾を、意味を保って直す指示書。MIT）を取り込んである。
+
+- MCP の道具 `get_writing_guide`（`wiki.read`）が、yomiyasu の指示書（`SKILL.md`）と、wiki で使うときの読み替え（検査のスクリプトは無い、「変えたところ」などの欄は本文に入れない、など）を返す。`file` に `references/...` のパスを渡すと、指示書が読むよう求める参考資料を返す
+- MCP の `initialize` の説明、`create_page`・`update_page`・`create_edit_request` の説明、Routine に渡す依頼文で、本文を書く前に読むよう伝えている。AI 側の設定は要らない
+- 取り込んだ版は `apps/api/src/mcp/yomiyasu.generated.ts` の `YOMIYASU_SOURCE`。版を上げるときは、手で直さずに次を流し、変わったファイルをコミットする（`.ts` なので、マージでデプロイされる）
+
+```sh
+node scripts/update-yomiyasu.mjs v3.5.1   # 取り込むタグ（https://github.com/nanaism/yomiyasu/releases）
+```
