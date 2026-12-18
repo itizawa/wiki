@@ -13,7 +13,7 @@ import { Muted, RouterLink, Row, Section, SkeletonSection } from "../components/
 import { api, ApiError, errorMessage } from "../lib/api";
 import { focusAfterRemoval, focusWhenReady } from "../lib/focus";
 import { formatDateTime } from "../lib/format";
-import { pageLink } from "../lib/wiki";
+import { pageLink, useWiki } from "../lib/wiki";
 import { useScreenTitle } from "../lib/documentTitle";
 
 /** 元に戻した行。一覧からは消えるので、戻したことをその行があった場所に出し続ける */
@@ -25,6 +25,8 @@ const withDescendants = (p: TrashedPage) => (p.descendantCount > 0 ? `と配下�
 export function TrashPage() {
   useScreenTitle("ゴミ箱");
   const qc = useQueryClient();
+  // 完全に削除できるのは wiki の管理者だけ（API も同じ。編集者には「完全に削除」を出さない）
+  const canPurge = useWiki().role === "admin";
   const trash = useQuery({ queryKey: ["trash"], queryFn: api.listTrash });
   const [restored, setRestored] = useState<Restored[]>([]);
   /** 失敗した行と、その理由。その行のそばに出す */
@@ -94,7 +96,7 @@ export function TrashPage() {
           id="trash-heading"
           tabIndex={-1}
           textSx={{ outline: "none" }}
-          help="削除したページが、配下のページといっしょに入ります。「元に戻す」で、配下ごとツリーに戻せます（非公開のページとして戻り、公開と予約は戻りません）。自動では消えず、「完全に削除」するまで残ります。"
+          help="削除したページが、配下のページといっしょに入ります。「元に戻す」で、配下ごとツリーに戻せます（非公開のページとして戻り、公開と予約は戻りません）。自動では消えず、「完全に削除」するまで残ります。完全に削除できるのは、この wiki の管理者だけです。"
         >
           ゴミ箱
         </HelpHeading>
@@ -136,9 +138,11 @@ export function TrashPage() {
                 <Button variant="outlined" startIcon={<Undo2 size={18} />} disabled={busy} onClick={() => restore.mutate(p)}>
                   元に戻す
                 </Button>
-                <Button color="error" startIcon={<Trash2 size={18} />} disabled={busy} onClick={(e) => void confirmPurge(p, e.currentTarget)}>
-                  完全に削除…
-                </Button>
+                {canPurge && (
+                  <Button color="error" startIcon={<Trash2 size={18} />} disabled={busy} onClick={(e) => void confirmPurge(p, e.currentTarget)}>
+                    完全に削除…
+                  </Button>
+                )}
               </Row>
             </Row>
             {failed?.id === p.id && (
