@@ -16,7 +16,7 @@
     "db:grant-owner": "pnpm --filter @wiki/api db:grant-owner"
   },
   "devDependencies": {
-    "typescript": "7.0.2",
-    "wrangler": "4.173.1"
+    "typescript": "7.1.2",
+    "wrangler": "4.176.0"
   }
 }
