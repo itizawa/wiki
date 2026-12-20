@@ -118,7 +118,7 @@ packages/shared  型、zodスキーマ（構造操作）、URLルール、構造
    | `X_CLIENT_ID` `X_CLIENT_SECRET` `SNS_TOKEN_KEY` | 任意。「SNS 連携」用：X の開発者アプリの OAuth 2.0 の Client ID / Client Secret と、トークンを暗号化する鍵（`openssl rand -base64 48`。32文字以上）。作り方は下の「SNS 連携」。未登録でもデプロイは通り、その機能だけが「未設定」になる。**`SNS_TOKEN_KEY` は、あとから変えない**（つないであるアカウントが使えなくなる） |
 
 7. リポジトリ変数（Variables）`DEPLOY_ENABLED` を `true` にする。これが無い間はデプロイのジョブは動かない（検査だけ走る）
-   - 管理画面は、検査のジョブがビルドしたものを、デプロイのジョブがそのまま使う（成果物 `admin-dist`。7日で消える）。それより前の実行の「デプロイのジョブだけ」をやり直すと、成果物が無くて止まるので、そのときは「Re-run all jobs」でやり直す
+   - 管理画面は、検査のジョブがビルドしたものを、デプロイのジョブがそのまま使う（成果物 `admin-dist`。デプロイの前の確認のときだけ残し、7日で消える）。それより前の実行の「デプロイのジョブだけ」をやり直すと、成果物が無くて止まるので、そのときは「Re-run all jobs」でやり直す
 8. 任意。管理画面の「アクセス解析」を使うなら、**Google のサービスアカウント**を作り、鍵を `GOOGLE_SERVICE_ACCOUNT_JSON` として登録する（Google Cloud で Google Analytics Data API と Google Search Console API を有効にする → サービスアカウントと鍵（JSON）を作る → 手順6の表のシークレットに登録する → 「Deploy」を実行する）。くわしくは下の「アクセス解析」。あとから行ってもよい
 9. 任意。5分おきの Cron が、やることの無いときに DB を起こさないようにするなら、**Workers KV の名前空間**を作る（`npx wrangler kv namespace create wiki-cron-marks`）。出力された `id` を、`apps/api/wrangler.toml` と `apps/worker/wrangler.toml` の**両方**の `[[kv_namespaces]]`（コメントにしてある3行）に入れ、コメントを外す
    - ここに、Cron への印を置く（編集の無い時間帯は、API を呼ぶ前にこの印だけを見て、時刻の来た印が無ければそこで終わる。API を呼ぶと DB につながり、サーバーレスの PostgreSQL が自動で止まれなくなるため）
@@ -218,6 +218,15 @@ pnpm test
 
 スキーマを変えたら `pnpm db:generate` でマイグレーションを生成する。
 
+CI（`ci.yml`）は、PR で次のジョブを並べて走らせる。どれも、まず `scope` が確かめるパッケージを決めて（`scripts/ci-scope.sh`）から始まる。
+
+| ジョブ | すること |
+|---|---|
+| `scope` | 変更したパッケージと、それに依存するパッケージを決める |
+| `check` | 依存の脆弱性、型チェック、API 以外のテスト、管理画面のビルド、公開サイトのビルド検査（`build:sample`） |
+| `api-test (1/2)` `api-test (2/2)` | API のテストを、テストファイルで2つに分けて流す（`vitest run --shard`）。手元で片方だけ流すときは `pnpm --filter @wiki/api exec vitest run --shard=1/2` |
+| `e2e` | 下の「E2E テスト」 |
+
 ### E2E テスト（`apps/e2e`）
 
 管理画面をブラウザで操作して確かめる（Playwright）。管理画面はビルドした成果物を、本番と同じく API の Worker（`wrangler dev` の `[assets]`）から配る。DB は PostgreSQL（`wrangler dev` の Hyperdrive は TCP の PostgreSQL にしかつなげないので、PGlite は使えない）。手元の開発用とは別の DB を作っておく。
@@ -230,7 +239,7 @@ pnpm --filter @wiki/e2e e2e                         # マイグレーション�
 ```
 
 - DB は実行をまたいで残る（テストはページのタイトルに時刻を入れて見分ける）
-- CI では、PR が管理画面か API に影響するときだけ走る（`ci.yml` の `e2e`）。管理画面を変えていない PR では、`main` でビルド済みの管理画面（Actions のキャッシュ `admin-dist-<sha>`。`main` への push の `check` が残す）を使い、ビルドを省く。マージ先との分かれ目のコミットから、管理画面に影響する変更の無い範囲をさかのぼって探し（`scripts/ci-admin-dist-keys.sh`）、見つからなければビルドする。どれを使ったかは実行の Summary に出る
+- CI では、PR が管理画面か API に影響するときだけ走る（`ci.yml` の `e2e`）。型チェックとテストの終わりを待たずに並んで走る。管理画面を変えた PR では、このジョブで管理画面をビルドする。変えていない PR では、`main` でビルド済みの管理画面（Actions のキャッシュ `admin-dist-<sha>`。`main` への push の `check` が残す）を使い、ビルドを省く。マージ先との分かれ目のコミットから、管理画面に影響する変更の無い範囲をさかのぼって探し（`scripts/ci-admin-dist-keys.sh`）、見つからなければビルドする。どれを使ったかは実行の Summary に出る
 
 ### 依存の脆弱性（`pnpm audit`）
 
