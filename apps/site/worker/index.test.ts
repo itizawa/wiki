@@ -222,6 +222,13 @@ describe("site worker without a wiki host (preview, local)", () => {
     expect((await preview("/?wiki=../x")).status).toBe(404);
   });
 
+  it("marks the cookie Secure over https and HttpOnly always", async () => {
+    const https = (await preview("/?wiki=notes")).headers.get("set-cookie");
+    expect(https).toBe("wiki=notes; Path=/; SameSite=Lax; HttpOnly; Secure");
+    const http = (await get("http://localhost:8787/?wiki=notes", env(files, {}))).headers.get("set-cookie");
+    expect(http).toBe("wiki=notes; Path=/; SameSite=Lax; HttpOnly");
+  });
+
   it("serves uploaded images from the bucket on every wiki's host", async () => {
     const name = "abcdefghijklmnopqrstuvwx.png";
     const IMAGES = {

@@ -149,9 +149,11 @@ function resolveWiki(request: Request, url: URL, env: Env): string | "passthroug
     if (!isValidWikiKey(chosen)) return notFound();
     const next = new URL(url);
     next.searchParams.delete("wiki");
+    // スクリプトからは読まないので HttpOnly。https のときだけ Secure（手元の http://localhost でも覚えられるように）
+    const secure = url.protocol === "https:" ? "; Secure" : "";
     return new Response(null, {
       status: 302,
-      headers: { location: next.href, "set-cookie": `${WIKI_COOKIE}=${chosen}; Path=/; SameSite=Lax` },
+      headers: { location: next.href, "set-cookie": `${WIKI_COOKIE}=${chosen}; Path=/; SameSite=Lax; HttpOnly${secure}` },
     });
   }
   const cookie = new RegExp(`(?:^|;\\s*)${WIKI_COOKIE}=([^;]+)`).exec(request.headers.get("cookie") ?? "")?.[1];
