@@ -49,7 +49,7 @@ packages/shared  型、zodスキーマ（構造操作）、URLルール、構造
 
 - ルートドメインは `custom_domain = true`（DNS と証明書はデプロイ時に Cloudflare が作る）。`*.hatchery-works.com/*` はサブドメインの無いルートドメインには当たらない
 - `www.hatchery-works.com` は `www.hatchery-works.com/*` のルートで `wiki-lp` に届き、`worker.mjs` がルートドメインへ 301 で寄せる。`*.hatchery-works.com/*` より細かいルートが先に当たり、DNS は公開サイトのワイルドカードがそのまま受ける。デプロイしたあと、`https://www.hatchery-works.com/` がルートドメインへ移ることを確かめる
-- **問い合わせフォームの URL**は `apps/lp/public/index.html` の `id="contact-link"` の `href` に1か所だけある。仮の値（`PLACEHOLDER-REPLACE-ME`）のままなので、Google フォームを作ったら差し替える（ほかの「問い合わせ」のリンクは、この節へのページ内リンク）
+- **問い合わせフォーム**は、いったん置いていない（仮の URL のまま開けなかったので外した）。フォームを置くときは `#contact` の節にリンクを足す（ほかの「問い合わせ」のリンクは、この節へのページ内リンク）
 - 手元で見る：`cd apps/lp && pnpm exec wrangler dev`、またはファイルをそのまま開く。テストは `pnpm --filter @wiki/lp test`
 - エディタの画像（`public/editor.png`）は、ダミーのページを開いた管理画面のスクリーンショット。画面が大きく変わったら撮り直す
 
