@@ -57,15 +57,15 @@ jobs:
       ROUTINE_FAILURE_URL: ${{ secrets.ROUTINE_FAILURE_URL }}
       ROUTINE_FAILURE_TOKEN: ${{ secrets.ROUTINE_FAILURE_TOKEN }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # 依存のインストールは要らない（Node が TypeScript をそのまま動かす。Node 22.18 以上）
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
 
       # 投稿済みの印。同じ runId で投稿に成功していれば、ここで見つかる（組み立ても投稿もしない）
       - id: posted
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ env.VIDEO_WORKDIR }}/posted.json
           key: video-posted-${{ inputs.runId }}
@@ -75,7 +75,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends ffmpeg fonts-noto-cjk
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
         if: steps.posted.outputs.cache-hit != 'true'
         with:
           python-version: "3.12"
@@ -83,7 +83,7 @@ jobs:
         if: steps.posted.outputs.cache-hit != 'true'
         run: pip install faster-whisper==1.1.1
       # 書き起こしのモデル（small は約 500MB）。毎回取らないようにする
-      - uses: actions/cache@v6
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         if: steps.posted.outputs.cache-hit != 'true'
         with:
           path: ~/.cache/huggingface
@@ -104,7 +104,7 @@ jobs:
       # 投稿できたら、すぐ印を残す。このあとの記録が失敗して実行し直しても、同じ runId では二重に上げない
       - name: Remember that this run is posted
         if: steps.posted.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v6
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ env.VIDEO_WORKDIR }}/posted.json
           key: video-posted-${{ inputs.runId }}
