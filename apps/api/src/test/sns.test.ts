@@ -87,7 +87,7 @@ describe("sns: x", () => {
   it("is unavailable until the developer app and the token key are configured", async () => {
     ctx = await setup();
     const status = await ctx.call<SnsStatus>("GET", `${W}/sns`);
-    expect(status.body).toEqual({ x: { available: false, account: null } });
+    expect(status.body).toEqual({ x: { available: false, account: null }, bluesky: { available: false, account: null } });
     expect((await ctx.call("POST", `${W}/sns/x/connect`)).body.error.code).toBe("x_not_configured");
 
     const env = { SESSION_SECRET: testConfig.sessionSecret, X_CLIENT_ID: "id", X_CLIENT_SECRET: "secret" };
@@ -281,7 +281,7 @@ describe("sns: x", () => {
     const fake = await setupWithX();
     await roundTrip();
     const res = await ctx.call<SnsStatus>("POST", `${W}/sns/x/disconnect`);
-    expect(res.body).toEqual({ x: { available: true, account: null } });
+    expect(res.body).toEqual({ x: { available: true, account: null }, bluesky: { available: false, account: null } });
     expect(await account()).toBeUndefined();
     expect(fake.x.calls.find((c) => c.url.endsWith("/oauth2/revoke"))!.body).toEqual({ token: "refresh-1" });
     expect(await snsAudit()).toEqual(["X のアカウント（@my_wiki）の連携を解除しました", "X のアカウント（@my_wiki）を連携しました"]);

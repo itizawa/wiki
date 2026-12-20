@@ -851,7 +851,7 @@ export const invites = pgTable(
 );
 
 /**
- * wiki につないだ SNS のアカウント（いまは X だけ）。wiki と SNS の組に1つ。
+ * wiki につないだ SNS のアカウント（X・Bluesky）。wiki と SNS の組に1つ。
  * トークンは `SNS_TOKEN_KEY` で暗号化して持つ（`crypto/token.ts`）。同じアカウントを複数の wiki につないでもよい。
  */
 export const wikiSnsAccounts = pgTable(
@@ -859,7 +859,7 @@ export const wikiSnsAccounts = pgTable(
   {
     id: uuid("id").primaryKey().defaultRandom(),
     wikiId: wikiId(),
-    provider: text("provider", { enum: ["x"] }).notNull(),
+    provider: text("provider", { enum: ["x", "bluesky"] }).notNull(),
     /** SNS の側のアカウント ID（ユーザー名が変わっても同じ） */
     externalId: text("external_id").notNull(),
     username: text("username").notNull(),
@@ -870,6 +870,12 @@ export const wikiSnsAccounts = pgTable(
     /** アクセストークンの期限 */
     expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
     scopes: text("scopes").notNull(),
+    /** ポストを送る先（Bluesky の PDS の URL）。X では null */
+    serviceUrl: text("service_url"),
+    /** トークンを出した認可サーバー（Bluesky の issuer）。更新・無効化はここに送る。X では null */
+    authServer: text("auth_server"),
+    /** トークンを結びつけた DPoP の秘密鍵（JWK。Bluesky）。トークンと同じく暗号化して持つ。X では null */
+    dpopKeyEnc: text("dpop_key_enc"),
     connectedBy: uuid("connected_by").references(() => users.id),
     /** つないだ人の名前（無ければメールアドレス）。その時点の値 */
     connectedByLabel: text("connected_by_label").notNull(),
@@ -878,7 +884,7 @@ export const wikiSnsAccounts = pgTable(
   },
   (t) => [
     unique("wiki_sns_accounts_wiki_provider_key").on(t.wikiId, t.provider),
-    check("wiki_sns_accounts_provider_check", sql`${t.provider} in ('x')`),
+    check("wiki_sns_accounts_provider_check", sql`${t.provider} in ('x', 'bluesky')`),
   ],
 );
 

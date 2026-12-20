@@ -4,9 +4,11 @@ import {
   DEFAULT_ANALYTICS_DAYS,
   GOOGLE_DATA_CONNECT_RESULTS,
   isAnalyticsDays,
+  SNS_CONNECT_RESULTS,
   X_CONNECT_RESULTS,
   type AnalyticsDays,
   type GoogleDataConnectResult,
+  type SnsConnectResult,
   type XConnectResult,
 } from "@wiki/shared";
 import { useCallback, type ComponentType } from "react";
@@ -252,19 +254,20 @@ const appearanceRoute = createRoute({ getParentRoute: () => settingsRoute, path:
 const siteHomeRoute = createRoute({ getParentRoute: () => settingsRoute, path: "home", component: HomeSettingsPage });
 // 公開サイトの連携（GA・サーチコンソール）。読むのはだれでも、変えるのはオーナーだけ
 const integrationsRoute = createRoute({ getParentRoute: () => settingsRoute, path: "integrations", component: SettingsPage });
-// SNS のアカウントとの連携（管理者だけ）。X の認可の画面から戻ってきたときは、結果が `?x=` に付く
+// SNS のアカウントとの連携（管理者だけ）。X・Bluesky の認可の画面から戻ってきたときは、結果が `?x=`・`?bluesky=` に付く
 const snsRoute = createRoute({
   getParentRoute: () => settingsRoute,
   path: "sns",
-  validateSearch: (search: Record<string, unknown>): { x?: XConnectResult } => {
+  validateSearch: (search: Record<string, unknown>): { x?: XConnectResult; bluesky?: SnsConnectResult } => {
     const x = X_CONNECT_RESULTS.find((r) => r === search.x);
-    return x ? { x } : {};
+    const bluesky = SNS_CONNECT_RESULTS.find((r) => r === search.bluesky);
+    return { ...(x && { x }), ...(bluesky && { bluesky }) };
   },
   component: function SnsScreen() {
-    const { x } = snsRoute.useSearch();
+    const { x, bluesky } = snsRoute.useSearch();
     const navigate = snsRoute.useNavigate();
     const clear = useCallback(() => void navigate({ search: {}, replace: true }), [navigate]);
-    return <SnsSettingsPage result={x} onResultRead={clear} />;
+    return <SnsSettingsPage result={x} blueskyResult={bluesky} onResultRead={clear} />;
   },
 });
 // タグ管理（管理用タグ）。管理者だけ

@@ -116,6 +116,7 @@ packages/shared  型、zodスキーマ（構造操作）、URLルール、構造
    | `ROUTINE_TOKEN_KEY` | 任意。「全体の管理」の「Routine」のトークンを暗号化する鍵（`openssl rand -base64 48`。32文字以上。`SNS_TOKEN_KEY` とは別の値）。作り方は下の「Routine」。未登録でもデプロイは通り、その機能だけが「未設定」になる。**あとから変えない**（登録済みのトークンが使えなくなる） |
    | `GOOGLE_DATA_TOKEN_KEY` | 任意。「全体の管理」の「Google」（Search Console・GA4 を OAuth で読み、MCP の `gsc_query`・`ga4_report` で返す）の更新用のトークンを暗号化する鍵（`openssl rand -base64 48`。32文字以上。ほかの鍵とは別の値）。OAuth クライアントはログインと同じ `GOOGLE_CLIENT_ID` `GOOGLE_CLIENT_SECRET` を使う。作り方は下の「Google 連携（Search Console・GA4）」。未登録でもデプロイは通り、その機能だけが「未設定」になる。**あとから変えない**（つなぎ直しが要る） |
    | `X_CLIENT_ID` `X_CLIENT_SECRET` `SNS_TOKEN_KEY` | 任意。「SNS 連携」用：X の開発者アプリの OAuth 2.0 の Client ID / Client Secret と、トークンを暗号化する鍵（`openssl rand -base64 48`。32文字以上）。作り方は下の「SNS 連携」。未登録でもデプロイは通り、その機能だけが「未設定」になる。**`SNS_TOKEN_KEY` は、あとから変えない**（つないであるアカウントが使えなくなる） |
+   | `BLUESKY_CLIENT_KEY` | 任意。「SNS 連携」の Bluesky 用：atproto の OAuth のクライアントの秘密鍵（ES256 の JWK）。`SNS_TOKEN_KEY` と組で使う。作り方は下の「SNS 連携」の「Bluesky」。未登録でもデプロイは通り、Bluesky だけが「未設定」になる。**あとから変えない**（変えると、つないであるアカウントの更新用のトークンが使えなくなり、連携し直しになる） |
 
 7. リポジトリ変数（Variables）`DEPLOY_ENABLED` を `true` にする。これが無い間はデプロイのジョブは動かない（検査だけ走る）
    - 管理画面は、検査のジョブがビルドしたものを、デプロイのジョブがそのまま使う（成果物 `admin-dist`。7日で消える）。それより前の実行の「デプロイのジョブだけ」をやり直すと、成果物が無くて止まるので、そのときは「Re-run all jobs」でやり直す
@@ -280,7 +281,7 @@ claude                                    # このリポジトリで Claude Code
 
 ## SNS 連携
 
-X の開発者アプリ（OAuth 2.0 のクライアント）を、この管理画面の全体で1つ用意する。**未設定なら、この機能だけが無効**で、「SNS」タブに「設定がまだ登録されていない」と出す。ほかの画面は今までどおり動く。
+wiki ごとに、X と Bluesky のアカウントを1つずつつなげる。X の開発者アプリ（OAuth 2.0 のクライアント）を、この管理画面の全体で1つ用意する（Bluesky は下の「Bluesky」）。**未設定なら、この機能だけが無効**で、「SNS」タブに「設定がまだ登録されていない」と出す。ほかの画面は今までどおり動く。
 
 1. [X の開発者ポータル](https://developer.x.com/)で、プロジェクトとアプリを作る。ポストを作れるプランであること（料金と上限は、X の側で確かめる）
 2. アプリの「User authentication settings」を設定する
@@ -293,6 +294,25 @@ X の開発者アプリ（OAuth 2.0 のクライアント）を、この管理�
 5. 管理画面の「設定」の「SNS」タブで「X と連携する」を押し、つないだあと「テスト投稿する」で確かめる
 
 3つのうち1つでも無い（または `SNS_TOKEN_KEY` が32文字より短い）と、未設定として扱う。手元で試すときは、`apps/api/.env` に同じ3つを入れる。
+
+### Bluesky
+
+Bluesky は atproto の OAuth でつなぐ（パスワードやアプリパスワードは受け取らない）。X と違い、開発者アプリの登録は要らない。管理画面が自分で client metadata（`https://wiki-admin.hatchery-works.com/api/auth/bluesky/client-metadata.json`。これが client_id）を配り、Bluesky の認可サーバーがそれを読みに来る。トークンは `SNS_TOKEN_KEY` で暗号化して DB に置く（X と同じ鍵）。
+
+1. クライアントの秘密鍵（ES256）を作る。次の1行で、JWK の JSON が1行で出る
+
+   ```bash
+   node -e "crypto.subtle.generateKey({name:'ECDSA',namedCurve:'P-256'},true,['sign']).then(k=>crypto.subtle.exportKey('jwk',k.privateKey)).then(j=>console.log(JSON.stringify(j)))"
+   ```
+
+2. GitHub の Settings → Secrets and variables → Actions に、出た JSON をそのまま `BLUESKY_CLIENT_KEY` として登録する。`SNS_TOKEN_KEY` がまだ無ければ、X と同じく登録する。Actions の「Deploy」を実行する
+3. `https://wiki-admin.hatchery-works.com/api/auth/bluesky/client-metadata.json` を開き、JSON（`jwks` に公開鍵だけが入っている）が返ることを確かめる
+4. 管理画面の「設定」の「SNS」タブの「Bluesky」の区画で、つなぐアカウントのハンドル（`example.bsky.social`）を入れて「Bluesky と連携する」を押し、Bluesky の画面で許可する。戻ったあと「テスト投稿する」で確かめる
+
+- `SNS_TOKEN_KEY` が無い（短い）か、`BLUESKY_CLIENT_KEY` が無い（ES256 の秘密鍵の JWK として読めない）と、Bluesky だけが未設定になる
+- `BLUESKY_CLIENT_KEY` を変えると、つないであるアカウントの更新用のトークンが使えなくなる（その wiki は「Bluesky と連携し直す」が要る）。鍵が漏れたときだけ変える
+- 手元（`ADMIN_ORIGIN` が `http://localhost:…`）では、atproto の loopback client としてつなぐので、`BLUESKY_CLIENT_KEY` は要らない（`SNS_TOKEN_KEY` だけでよい）。Bluesky の画面からは `http://127.0.0.1:{管理画面のポート}/api/auth/bluesky/loopback-callback` に戻り、API が管理画面のオリジン（localhost）へ移し直す。loopback client のつながりは、Bluesky の決まりで長く続かない（期限が来たら連携し直す）
+- 許可する範囲は `atproto transition:generic`（いまの Bluesky で広く使える範囲。ポストのほかに、そのアカウントの記録の読み書きができる）
 
 ## 運用コスト
 

@@ -335,6 +335,9 @@ export const api = {
   connectX: () => request<{ url: string }>("POST", w("/sns/x/connect")),
   disconnectX: () => request<SnsStatus>("POST", w("/sns/x/disconnect")),
   testPostX: (text: string) => request<SnsPostResult>("POST", w("/sns/x/test-post"), { text }),
+  connectBluesky: (handle: string) => request<{ url: string }>("POST", w("/sns/bluesky/connect"), { handle }),
+  disconnectBluesky: () => request<SnsStatus>("POST", w("/sns/bluesky/disconnect")),
+  testPostBluesky: (text: string) => request<SnsPostResult>("POST", w("/sns/bluesky/test-post"), { text }),
 
   /** 「全体の管理」の「Routine」：ワークフローが呼ぶ Claude Routine の登録（オーナーだけ）。トークンは返ってこない */
   listRoutines: () => request<RoutineList>("GET", "/admin/routines"),
@@ -506,7 +509,6 @@ const MESSAGES: Record<string, string> = {
   invite_not_found: "この招待リンクは見つかりません。",
   cycle: "自分自身や子孫の下には移動できません。",
   x_not_configured: "この管理画面には、X の開発者アプリの設定がまだ登録されていないため、X と連携できません。",
-  sns_not_connected: "この wiki には、X のアカウントが連携されていません。先に「X と連携する」から連携してください。",
   x_reauth_required: "X との連携が切れています（X の側で連携を外したか、許可の期限が切れました）。「X と連携し直す」から、もう一度許可してください。",
   x_rate_limited: "X のポストの回数の上限に達しました。時間をおいて、もう一度お試しください。",
   x_payment_required: "X の API の利用残高が足りません。X の開発者ポータルでクレジットを購入してから、もう一度お試しください。",
@@ -517,6 +519,11 @@ const MESSAGES: Record<string, string> = {
   unknown_tag: "選んだタグが、この wiki に見つかりません。タグを消されたかもしれません。開き直して、選び直してください。",
   unknown_routine: "選んだ Routine が、登録されていません。消されたかもしれません。開き直して、選び直してください。",
   x_unavailable: "X に届きませんでした。時間をおいて、もう一度お試しください。",
+  bluesky_not_configured: "この管理画面には、Bluesky と連携するための設定がまだ登録されていないため、Bluesky と連携できません。",
+  bluesky_reauth_required: "Bluesky との連携が切れています（Bluesky の側で許可を取り消したか、許可の期限が切れました）。「Bluesky と連携し直す」から、もう一度許可してください。",
+  bluesky_rate_limited: "Bluesky のポストの回数の上限に達しました。時間をおいて、もう一度お試しください。",
+  bluesky_unavailable: "Bluesky に届きませんでした。時間をおいて、もう一度お試しください。",
+  bluesky_account_not_found: "このハンドルのアカウントが見つかりません。Bluesky のプロフィールに出ているハンドル（例：example.bsky.social）を、そのまま入れてください。",
 };
 
 /** `details` を使って文言を組み立てる `code` */
@@ -535,6 +542,16 @@ const DETAIL_MESSAGES: Record<string, (err: ApiError) => string> = {
     const detail = (err.details as { detail?: unknown } | undefined)?.detail;
     const reason = typeof detail === "string" && detail ? `（X からの説明：${detail}）` : "";
     return `X がこのポストを受け付けませんでした${reason}。同じ文面を続けてポストすると断られます。文面を変えて、もう一度お試しください。`;
+  },
+  bluesky_rejected: (err) => {
+    const detail = (err.details as { detail?: unknown } | undefined)?.detail;
+    const reason = typeof detail === "string" && detail ? `（Bluesky からの説明：${detail}）` : "";
+    return `Bluesky がこの操作を受け付けませんでした${reason}。文面を変えるか、時間をおいて、もう一度お試しください。`;
+  },
+  sns_not_connected: (err) => {
+    const provider = (err.details as { provider?: unknown } | undefined)?.provider;
+    const label = provider === "bluesky" ? "Bluesky" : "X";
+    return `この wiki には、${label} のアカウントが連携されていません。先に「${label} と連携する」から連携してください。`;
   },
   routine_in_use: (err) => {
     const d = err.details as { blocks?: number; wikis?: { key: string; name: string; blocks: number }[] } | undefined;
