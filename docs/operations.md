@@ -80,6 +80,46 @@ packages/shared  型、zodスキーマ（構造操作）、URLルール、構造
 - **`preload` は付けず、HSTS preload list にも登録しない**。一覧から外すのに数か月かかり、戻せなくなるため。登録するなら別に決める
 - 公開サイトの `/_astro/*` は Worker を通らないので付かない（HTML のページに付いていれば足りる）
 
+### 公開サイトの CSP
+
+公開サイト（`apps/site`）の CSP は2つに分けて出している。どちらも Worker（`apps/site/worker/index.ts`）が付ける。
+
+| ヘッダー | 中身 | 決めているところ |
+|---|---|---|
+| `Content-Security-Policy`（止める） | `frame-ancestors 'none'`・`frame-src`・`base-uri 'self'`・`object-src 'none'` | `worker/index.ts` の `SECURITY_HEADERS` |
+| `Content-Security-Policy-Report-Only`（止めずに知らせる） | `script-src`（ハッシュと `'strict-dynamic'`）。HTML の応答にだけ付ける | ビルドが書く `dist/csp-script-src.txt` |
+
+`script-src` は、いまは Report-Only で、違反してもスクリプトは止まらず、ブラウザのコンソールに出るだけ。報告の送り先（`report-to`）は用意していない。
+
+#### script-src のでき方
+
+1. Astro（`astro.config.mjs` の `security.csp`）が、`/_astro/*` のスクリプト・島の読み込み・import map のハッシュを数え、ページの `<meta http-equiv="content-security-policy">` に書く。`'strict-dynamic'` のもとでは `'self'` が無視されるので、`<script src>` と `import()` で読むスクリプトも、import map の `integrity` とハッシュで許す
+2. `is:inline` で埋め込むスクリプトは Astro が数えないので、`src/layouts/Base.astro` が `Astro.csp.insertScriptHash` で足す（中身は `src/lib/inlineScripts.ts`）
+3. ビルドのあと `scripts/csp.mjs` が、ページから meta を取り除き（meta の CSP は Report-Only にできず、必ず効いてしまうため）、`script-src` を `dist/csp-script-src.txt` に書く。Astro のあとで作られる検索の `/pagefind/pagefind.js` のハッシュも、ここで import map と `script-src` に足す。ページごとに `script-src` が違うとビルドを止める
+4. Worker は、このファイルを1度読んで覚え、HTML の応答に `Content-Security-Policy-Report-Only` として付ける
+
+`'strict-dynamic'` は、許したスクリプトが作ったスクリプトも許す。AdSense の広告のコードは読み込む先が多く変わるので、URL を並べずにこれで許している。`'strict-dynamic'` の効かない古いブラウザのために、`'self'` と `https://www.googletagmanager.com`・`https://pagead2.googlesyndication.com` も並べてある。`'wasm-unsafe-eval'` は検索（Pagefind）の WebAssembly のため。
+
+#### スクリプトを足すときの決まり
+
+- **ページの中にスクリプトを書くなら、Astro の `<script>`（`/_astro/*` に出る）にする**。ハッシュは Astro が数える
+- `is:inline` で埋め込むしかないもの（描く前に動かすもの、外のスクリプトを読み込むもの）は、中身を `src/lib/inlineScripts.ts` に書き、`INLINE_SCRIPTS` に入れる。Base.astro では `set:html` で出す
+  - 中身はどのページ・どの wiki でも同じにする。ページや wiki で変わる値（測定 ID など）は `data-*` 属性で渡し、`document.currentScript.dataset` で読む。`define:vars` は使わない（値ごとに中身とハッシュが変わる）
+- **外のスクリプト（`https://...`）を `<script src>` で HTML に直に書かない**。`'strict-dynamic'` のもとでは URL を並べても許されない。埋め込みのスクリプトから `document.createElement("script")` で読み込む（Google アナリティクスと AdSense はそうしている）
+- `onclick="..."` のような属性のスクリプトと `javascript:` の URL を使わない（ハッシュで許せない）
+- `eval` と `new Function` を使わない。ライブラリが試すだけのもの（zod）は止めてある（`src/lib/zodJitless.ts`。zod を使う島では、zod より先に読み込む）
+- `type="application/ld+json"` の JSON-LD は実行されないので、CSP の対象外
+- `pnpm --filter @wiki/site build:sample` の検査（`scripts/verify-build.mjs`）が、すべてのページのスクリプトが `script-src` で許されていること（埋め込みのスクリプトと import map のハッシュ、`<script src>` の integrity とファイルのハッシュ）、外のスクリプトを直に書いていないこと、meta の CSP が残っていないことを確かめる。食い違えば CI が落ちる
+
+#### 本番の CSP へ移すとき
+
+Report-Only の間に、本番で違反が出ないことを人が確かめてから移す。
+
+1. 本番の公開サイトをいくつかの wiki・ページ（トップ・記事・検索・限定公開・404、広告の出るページ）で開き、ブラウザの開発者ツールのコンソールに `Content Security Policy` の警告（`[Report Only]`）が出ないことを見る。検索で何か探し、評価・メニュー・サイドバーも動かす。AdSense の広告が実際に出ているページでも見る
+2. 違反が出たら、上の決まりに沿ってスクリプトを直す（`script-src` にホストや `'unsafe-inline'` を足して済ませない）
+3. 違反が出なくなったら、`worker/index.ts` の `SCRIPT_SRC_HEADER` を `content-security-policy` の側へ移す。本番の CSP は1つのヘッダーに `;` でつなぐ（`SECURITY_HEADERS` の値のあとに `script-src` を足す）。`worker/index.test.ts` も合わせる
+4. 移したあとも、しばらくはコンソールと、GA の数字・AdSense の表示が落ちていないかを見る
+
 ### 初回の準備
 
 1. **PostgreSQL** を用意し、接続文字列を控える（プーラーを通さない直接接続のもの。`channel_binding=require` は付けない）

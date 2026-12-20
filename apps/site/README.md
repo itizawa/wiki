@@ -51,6 +51,7 @@ wiki ごとの設定（マニフェストの `gaMeasurementId` / `searchConsoleV
 - 限定公開のページ（`noindex`）には、どちらも出さない。Google へ URL が送られると、限定公開の URL が外へ出てしまうため
 - 404 のページには出す（リンク切れを GA で見つけられる）。ただし 404 は無くなった限定公開の URL（`/u/...`）でも返るので、そのときはブラウザの側で Google タグを読み込まない
 - 値は HTML にそのまま出るので、形の合わないもの（`packages/shared/src/wiki.ts` の `isGaMeasurementId` / `isSearchConsoleVerification`）は出さない
+- gtag.js は、埋め込みのスクリプト（`src/lib/inlineScripts.ts`）が `<script>` を作って読み込む。CSP の `'strict-dynamic'` で許すため（docs/operations.md の「公開サイトの CSP」）
 - `build:sample` の検査で、設定のある wiki の公開ページに入っていること、限定公開のページと未設定の wiki に入っていないことを確かめる
 
 ### Google AdSense
@@ -60,6 +61,7 @@ wiki ごとの設定（マニフェストの `adsensePublisherId`。`ca-pub-XXXX
 - 限定公開のページ（`noindex`）と 404 のページには出さない（404 は、AdSense のポリシーでエラーのページに広告を出せないため。GA と違い、404 にも出さない）
 - `/ads.txt`（`src/pages/[wiki]/ads.txt.ts`）は、パブリッシャー ID のある wiki にだけ出す。中身は `google.com, pub-XXXX, DIRECT, f08c47fec0942fa0`（ads.txt には `ca-` を付けない）。無い wiki は、ファイルが無いので 404。`robots.txt` と同じく、Worker が wiki のディレクトリから返す
 - 値は HTML と ads.txt にそのまま出るので、形の合わないもの（`packages/shared/src/wiki.ts` の `isAdsensePublisherId`）は出さない
+- 自動広告のコードは、埋め込みのスクリプト（`src/lib/inlineScripts.ts`）が `<script>` を作って読み込む。CSP の `'strict-dynamic'` で許すため（docs/operations.md の「公開サイトの CSP」）
 - 広告は iframe に入るので、Worker の CSP の `frame-src` に AdSense の枠の行き先を入れてある（`worker/index.ts` の `FRAME_SRC`）
 - `build:sample` の検査で、設定のある wiki の公開ページに入っていること、限定公開のページ・404・未設定の wiki に入っていないこと、ads.txt の中身と、未設定の wiki に ads.txt が無いことを確かめる
 

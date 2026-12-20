@@ -2,9 +2,9 @@
 import { NO_DECORATION_CSS_VARS, pageFaviconHref, resolveTheme, themeBackdrop, themeCssVars, themeDecorationCssVars, themePresetFor, themeVariant } from "@wiki/shared";
 import { adsensePublisherId, adsenseScriptSrc } from "../lib/adsense";
 import { googleTags } from "../lib/googleTags";
+import { ADSENSE_SCRIPT, cspHash, GOOGLE_TAG_SCRIPT, INLINE_SCRIPTS, SIDEBAR_SCRIPT } from "../lib/inlineScripts";
 import { serializeJsonLd, type JsonLd } from "../lib/jsonLd";
 import { siteData } from "../lib/manifest";
-import { SIDEBAR_CLOSED, SIDEBAR_STORAGE_KEY } from "../lib/nav";
 import { Menu } from "lucide-react";
 import SiteMenu from "../components/SiteMenu";
 import "../styles/global.css";
@@ -77,6 +77,9 @@ const twitterCard = ogImage ? "summary_large_image" : "summary";
 const { gaMeasurementId, searchConsoleVerification, skipUnlistedPaths } = googleTags(site.wiki, { noindex, notFound });
 // AdSense（自動広告）。限定公開のページと 404 には出さない
 const adsenseId = adsensePublisherId(site.wiki, { noindex, notFound });
+// CSP（script-src）に、埋め込むスクリプトのハッシュを入れる。どのページにも同じものを入れ、ページごとに CSP が変わらないようにする
+// （ビルドのあと、scripts/csp.mjs がページの CSP を取り出し、Worker のヘッダーにする）
+for (const script of INLINE_SCRIPTS) Astro.csp?.insertScriptHash(cspHash(script));
 ---
 
 <!doctype html>
@@ -96,14 +99,7 @@ const adsenseId = adsensePublisherId(site.wiki, { noindex, notFound });
     <style is:inline set:html={themeCss} />
     {
       nav && (
-        <script is:inline define:vars={{ key: SIDEBAR_STORAGE_KEY, closed: SIDEBAR_CLOSED }}>
-          // サイドバーを閉じていたら、描く前に閉じた状態にする（読み込みの途中で列が出たり消えたりしない）。開閉は NavDrawer.astro
-          try {
-            if (localStorage.getItem(key) === closed) document.documentElement.setAttribute("data-sidebar-closed", "");
-          } catch {
-            // localStorage を読めないブラウザでは、開いたままにする
-          }
-        </script>
+        <script is:inline set:html={SIDEBAR_SCRIPT} />
       )
     }
     <title>{fullTitle}</title>
@@ -137,37 +133,13 @@ const adsenseId = adsensePublisherId(site.wiki, { noindex, notFound });
       )
     }
     {searchConsoleVerification && <meta name="google-site-verification" content={searchConsoleVerification} />}
-    {
-      gaMeasurementId && !skipUnlistedPaths && (
-        <script is:inline async src={`https://www.googletagmanager.com/gtag/js?id=${gaMeasurementId}`} />
-      )
-    }
-    {
-      gaMeasurementId && (
-        <script is:inline define:vars={{ gaMeasurementId, skipUnlistedPaths }}>
-          // 404 のページは、無くなった限定公開の URL（/u/...）でも返る。その URL は Google へ送らない
-          if (!(skipUnlistedPaths && location.pathname.startsWith("/u/"))) {
-            window.dataLayer = window.dataLayer || [];
-            window.gtag = function () {
-              window.dataLayer.push(arguments);
-            };
-            window.gtag("js", new Date());
-            window.gtag("config", gaMeasurementId);
-            if (skipUnlistedPaths) {
-              const tag = document.createElement("script");
-              tag.async = true;
-              tag.src = "https://www.googletagmanager.com/gtag/js?id=" + encodeURIComponent(gaMeasurementId);
-              document.head.appendChild(tag);
-            }
-          }
-        </script>
-      )
-    }
+    {/* Google アナリティクス。読み込み（googletagmanager.com）は、このスクリプトから行う（CSP の 'strict-dynamic' で許すため。src/lib/inlineScripts.ts） */}
+    {gaMeasurementId && <script is:inline data-ga-id={gaMeasurementId} data-skip-unlisted={skipUnlistedPaths ? "" : undefined} set:html={GOOGLE_TAG_SCRIPT} />}
     {
       adsenseId && (
         <>
           <meta name="google-adsense-account" content={adsenseId} />
-          <script is:inline async src={adsenseScriptSrc(adsenseId)} crossorigin="anonymous" />
+          <script is:inline data-src={adsenseScriptSrc(adsenseId)} set:html={ADSENSE_SCRIPT} />
         </>
       )
     }

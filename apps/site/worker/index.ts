@@ -60,8 +60,9 @@ export default {
     const target = resolveWiki(request, url, env);
     // wiki ではないサブドメイン（管理画面など、ほかの Worker のもの）は、そのまま本来の行き先へ渡す
     if (target === "passthrough") return fetch(request);
-    if (target instanceof Response) return withSecurityHeaders(target, url);
-    return withSecurityHeaders(await serve(request, url, env, target, ctx), url);
+    if (target instanceof Response) return withSecurityHeaders(target, url, null);
+    const res = await serve(request, url, env, target, ctx);
+    return withSecurityHeaders(res, url, isHtml(res) ? await scriptSrc(env, url) : null);
   },
 };
 
@@ -81,7 +82,8 @@ const FRAME_SRC = [
 
 /**
  * どの応答にも付けるヘッダー。応答が自分で付けたもの（限定公開の no-referrer、画像の CSP など）は上書きしない。
- * スクリプトは Astro がページに埋め込むことがあるので、CSP では枠に入れさせないことと、base・object だけを絞る。
+ * ここでは、枠に入れさせないことと、base・object だけを絞る。スクリプト（`script-src`）は、ビルドが数えたハッシュを
+ * Report-Only の CSP で別に出している（{@link SCRIPT_SRC_HEADER}）。
  */
 const SECURITY_HEADERS = {
   "content-security-policy": `frame-ancestors 'none'; frame-src ${FRAME_SRC}; base-uri 'self'; object-src 'none'`,
@@ -96,11 +98,48 @@ const SECURITY_HEADERS = {
  */
 const HSTS = "max-age=15552000; includeSubDomains";
 
-function withSecurityHeaders(res: Response, url: URL): Response {
+/**
+ * ビルドが書き出す、ページのスクリプトを絞る CSP（`script-src`）のファイル。scripts/csp.mjs の CSP_FILE。
+ * ビルド結果の直下にあり、ブラウザからは開けない（wiki のディレクトリの外）
+ */
+const SCRIPT_SRC_FILE = "/csp-script-src.txt";
+
+/**
+ * `script-src` は、まず Report-Only で出す（違反しても止めず、ブラウザのコンソールに出るだけ。報告の送り先は持たない）。
+ * 本番で違反が出ないことを確かめてから、`content-security-policy` へ移す（docs/operations.md の「公開サイトの CSP」）
+ */
+const SCRIPT_SRC_HEADER = "content-security-policy-report-only";
+
+/**
+ * {@link SCRIPT_SRC_FILE} の中身。ビルドごとに変わるが、Worker とアセットは一緒に出す（版がずれない）ので、Worker が動いている間は覚えておく。
+ * 無いとき（ビルドしていない手元の `wrangler dev` など）は null で、ヘッダーを出さない
+ */
+const scriptSrcs = new WeakMap<Env["ASSETS"], Promise<string | null>>();
+
+function scriptSrc(env: Env, url: URL): Promise<string | null> {
+  let value = scriptSrcs.get(env.ASSETS);
+  if (!value) {
+    value = env.ASSETS.fetch(new URL(SCRIPT_SRC_FILE, url)).then(
+      async (res) => (res.ok ? (await res.text()).trim() || null : null),
+      () => {
+        scriptSrcs.delete(env.ASSETS);
+        return null;
+      },
+    );
+    scriptSrcs.set(env.ASSETS, value);
+  }
+  return value;
+}
+
+const isHtml = (res: Response) => res.headers.get("content-type")?.startsWith("text/html") ?? false;
+
+/** 共通のヘッダーを付ける。`scriptSrc` は HTML の応答のときだけ渡す（Report-Only の CSP） */
+function withSecurityHeaders(res: Response, url: URL, scriptSrc: string | null): Response {
   const headers = new Headers(res.headers);
   for (const [name, value] of Object.entries(SECURITY_HEADERS)) {
     if (!headers.has(name)) headers.set(name, value);
   }
+  if (scriptSrc && !headers.has(SCRIPT_SRC_HEADER)) headers.set(SCRIPT_SRC_HEADER, scriptSrc);
   if (url.protocol === "https:") headers.set("strict-transport-security", HSTS);
   return new Response(res.body, { status: res.status, statusText: res.statusText, headers });
 }
