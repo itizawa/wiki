@@ -16,3 +16,18 @@ describe("Sidebar のナビ", () => {
     expect(source).not.toMatch(/<NavItem to="\/w\/\$wikiKey\/(templates|trash)" exact/);
   });
 });
+
+describe("Sidebar のまとまり（NavGroup）", () => {
+  const groups = [...source.matchAll(/<NavGroup id="(\w+)" label="[^"]+" screens=\{\[([^\]]*)\]\}>([\s\S]*?)<\/NavGroup>/g)];
+
+  it("折りたたむまとまりがある", () => {
+    expect(groups.map((g) => g[1])).toEqual(["plan", "manage"]);
+  });
+
+  it.each(groups.map((g) => [g[1] ?? "", g[2] ?? "", g[3] ?? ""] as const))("%s の中の画面は、すべて screens に入っている（開いたら自動で開く）", (_id, screens, body) => {
+    const listed = [...screens.matchAll(/"(\w+)"/g)].map((m) => m[1]);
+    const items = [...body.matchAll(/<NavItem to="\/w\/\$wikiKey\/(\w+)"/g)].map((m) => m[1]);
+    expect(items.length).toBeGreaterThan(0);
+    expect([...items].sort()).toEqual([...listed].sort());
+  });
+});
