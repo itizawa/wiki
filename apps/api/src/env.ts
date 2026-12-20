@@ -26,6 +26,8 @@ export type Deps = {
   reporting?: GoogleReporting | null;
   /** SNS 連携の X の API。無ければ（`config.x` が null）X 連携は使えない */
   x?: XClient | null;
+  /** SNS 連携の Bluesky（PDS・認可サーバー・AppView）を呼ぶ `fetch`。無ければ `fetch`。テストで差し替える */
+  blueskyFetch?: typeof fetch | null;
   /** Routine を呼ぶ `fetch`。無ければ `fetch`。テストで差し替える */
   routineFetch?: typeof fetch | null;
   /** 「全体の管理」の Google 連携が Google（OAuth・Search Console・GA4）を呼ぶ `fetch`。無ければ `fetch`。テストで差し替える */

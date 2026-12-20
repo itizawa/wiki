@@ -1,3 +1,5 @@
+import { SnsApiError, type SnsErrorKind } from "./provider";
+
 const AUTH_URL = "https://x.com/i/oauth2/authorize";
 const TOKEN_URL = "https://api.x.com/2/oauth2/token";
 const REVOKE_URL = "https://api.x.com/2/oauth2/revoke";
@@ -13,20 +15,16 @@ export type XTokens = { accessToken: string; refreshToken: string | null; expire
 export type XUser = { id: string; username: string; name: string };
 
 /**
- * X が断った理由。
+ * X が断った理由（`SnsErrorKind` のうち、X が返すもの）。
  * unauthorized：トークンが無効（連携し直しが要る）／forbidden：権限が無い・ポストの内容を X が受け付けない／
  * rate_limited：回数の上限／payment_required：X の API の利用残高（クレジット）が足りない（402）／unavailable：X に届かない・X の側の障害
  */
-export type XErrorKind = "unauthorized" | "forbidden" | "rate_limited" | "payment_required" | "unavailable";
+export type XErrorKind = Exclude<SnsErrorKind, "not_found">;
 
 /** X の API の失敗。トークンや応答の本文は持たない（detail は X が返した短い説明だけ）。 */
-export class XApiError extends Error {
-  constructor(
-    readonly kind: XErrorKind,
-    readonly status: number | null,
-    readonly detail: string | null = null,
-  ) {
-    super(`x api failed: ${kind}${status ? ` (${status})` : ""}`);
+export class XApiError extends SnsApiError {
+  constructor(kind: XErrorKind, status: number | null, detail: string | null = null) {
+    super("x", kind, status, detail);
     this.name = "XApiError";
   }
 }

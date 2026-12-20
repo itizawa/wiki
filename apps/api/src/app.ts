@@ -19,7 +19,7 @@ import { linkPreviewRoutes } from "./routes/linkPreview";
 import { pageRoutes } from "./routes/pages";
 import { pagePublishRoutes, scheduleRoutes } from "./routes/publishing";
 import { publicRatingRoutes } from "./routes/ratings";
-import { snsRoutes, xCallbackRoutes } from "./routes/sns";
+import { blueskyCallbackRoutes, snsRoutes, xCallbackRoutes } from "./routes/sns";
 import { searchRoutes } from "./routes/search";
 import { starRoutes } from "./routes/stars";
 import { routineRoutes } from "./routes/routines";
@@ -98,6 +98,7 @@ export function createApp(deps: Deps) {
   app.get("/health", (c) => c.json({ ok: true }));
   app.route("/auth", authRoutes);
   app.route("/auth/x", xCallbackRoutes);
+  app.route("/auth/bluesky", blueskyCallbackRoutes);
   app.route("/auth/google-data", googleDataCallbackRoutes);
   app.route("/export", exportRoutes);
   app.route("/internal", internalRoutes);

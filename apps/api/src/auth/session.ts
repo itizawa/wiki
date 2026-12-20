@@ -11,6 +11,8 @@ export const SESSION_COOKIE = "wiki_session";
 export const OAUTH_COOKIE = "wiki_oauth";
 /** X 連携の認可の state と PKCE の値を運ぶ Cookie。Google のログインと同時に進めても上書きし合わないよう、別の名前にする */
 export const X_OAUTH_COOKIE = "wiki_x_oauth";
+/** Bluesky 連携の認可の state・PKCE・DPoP の鍵などを運ぶ Cookie */
+export const BLUESKY_OAUTH_COOKIE = "wiki_bluesky_oauth";
 /** 「全体の管理」の Google 連携の認可の state を運ぶ Cookie（ログインの Cookie とは別の名前） */
 export const GOOGLE_DATA_OAUTH_COOKIE = "wiki_google_data_oauth";
 
@@ -20,7 +22,7 @@ export const GOOGLE_DATA_OAUTH_COOKIE = "wiki_google_data_oauth";
  * http（手元の開発）では `__Host-` の Cookie をブラウザが受け付けないので、もとの名前のままにする。
  */
 export function cookieName(
-  base: typeof SESSION_COOKIE | typeof OAUTH_COOKIE | typeof X_OAUTH_COOKIE | typeof GOOGLE_DATA_OAUTH_COOKIE,
+  base: typeof SESSION_COOKIE | typeof OAUTH_COOKIE | typeof X_OAUTH_COOKIE | typeof BLUESKY_OAUTH_COOKIE | typeof GOOGLE_DATA_OAUTH_COOKIE,
   secure: boolean,
 ): string {
   return secure ? `__Host-${base}` : base;
@@ -114,6 +116,51 @@ export async function verifyXOAuthState(secret: string, token: string): Promise<
     const { state, cv, wiki, uid } = payload;
     if (payload.typ !== "x_oauth" || typeof state !== "string" || typeof cv !== "string" || typeof wiki !== "string" || typeof uid !== "string") return null;
     return { state, codeVerifier: cv, wikiKey: wiki, userId: uid };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Bluesky 連携の認可を始めたときの値。X と同じく、どの wiki に、だれがつなごうとしたかも入れる。
+ * 認可サーバー（issuer）と、入れたハンドルの DID・PDS は、戻ってきたときに同じ相手かを確かめるのに使う。
+ * DPoP の秘密鍵は、`SNS_TOKEN_KEY` で暗号化したもの（`dpopKeyEnc`）だけを入れる（Cookie は署名するだけで、中身は読めるため）。
+ */
+export type BlueskyOAuthState = XOAuthState & { issuer: string; did: string; pdsUrl: string; dpopKeyEnc: string };
+
+export async function signBlueskyOAuthState(secret: string, data: BlueskyOAuthState): Promise<string> {
+  return new SignJWT({
+    state: data.state,
+    cv: data.codeVerifier,
+    wiki: data.wikiKey,
+    uid: data.userId,
+    iss_: data.issuer,
+    did: data.did,
+    pds: data.pdsUrl,
+    dk: data.dpopKeyEnc,
+    typ: "bluesky_oauth",
+  })
+    .setProtectedHeader({ alg: "HS256" })
+    .setExpirationTime("10m")
+    .sign(key(secret));
+}
+
+export async function verifyBlueskyOAuthState(secret: string, token: string): Promise<BlueskyOAuthState | null> {
+  try {
+    const { payload } = await jwtVerify(token, key(secret), { algorithms: ["HS256"] });
+    const { state, cv, wiki, uid, iss_, did, pds, dk } = payload;
+    const strings = [state, cv, wiki, uid, iss_, did, pds, dk];
+    if (payload.typ !== "bluesky_oauth" || !strings.every((v) => typeof v === "string")) return null;
+    return {
+      state: state as string,
+      codeVerifier: cv as string,
+      wikiKey: wiki as string,
+      userId: uid as string,
+      issuer: iss_ as string,
+      did: did as string,
+      pdsUrl: pds as string,
+      dpopKeyEnc: dk as string,
+    };
   } catch {
     return null;
   }

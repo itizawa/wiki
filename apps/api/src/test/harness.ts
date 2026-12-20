@@ -39,6 +39,7 @@ export const testConfig: AppConfig = {
   googleServiceAccount: null,
   neon: null,
   x: null,
+  bluesky: null,
   routineTokenKey: null,
   googleData: null,
 };
@@ -103,6 +104,7 @@ export async function setup(
     costSources?: CostSource[];
     routineFetch?: typeof fetch;
     googleFetch?: typeof fetch;
+    blueskyFetch?: typeof fetch;
   } = {},
 ) {
   const client = new PGlite({ loadDataDir: await migratedDataDir(), extensions: pgliteExtensions });
@@ -128,6 +130,7 @@ export async function setup(
     cronMarks: opts.cronMarks ?? null,
     costSources: opts.costSources ?? null,
     routineFetch: opts.routineFetch ?? null,
+    blueskyFetch: opts.blueskyFetch ?? null,
     googleFetch: opts.googleFetch ?? null,
   });
   const [owner] = await db.insert(users).values({ googleSub: "test:owner", email: ADMIN, name: "オーナー", isOwner: true }).returning();
