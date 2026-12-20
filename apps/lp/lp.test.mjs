@@ -59,3 +59,32 @@ test("「公開中の wiki を読む」は、いま公開している wiki（マ
   assert.match(html, /id="public-wiki-link" href="https:\/\/docs\.hatchery-works\.com"/);
   assert.doesNotMatch(html, /href="https:\/\/wiki\.hatchery-works\.com/);
 });
+
+const legal = {
+  privacy: readFileSync(new URL("./public/privacy.html", import.meta.url), "utf8"),
+  terms: readFileSync(new URL("./public/terms.html", import.meta.url), "utf8"),
+};
+
+test("トップのフッターから、プライバシーポリシーと利用規約へ行ける", () => {
+  // Workers の静的アセットは /privacy で privacy.html を返す（html_handling の既定）。Google の OAuth の同意画面にもこの URL を入れる
+  assert.match(html, /<footer>[\s\S]*href="\/privacy"[\s\S]*<\/footer>/);
+  assert.match(html, /<footer>[\s\S]*href="\/terms"[\s\S]*<\/footer>/);
+});
+
+test("プライバシーポリシーと利用規約は、互いとトップへのリンクと、スマホ向けの viewport を持つ", () => {
+  for (const [name, page] of Object.entries(legal)) {
+    assert.match(page, /<html lang="ja">/, name);
+    assert.match(page, /name="viewport" content="width=device-width/, name);
+    assert.match(page, /href="\/legal\.css"/, name);
+    for (const href of ["/", "/privacy", "/terms"]) assert.match(page, new RegExp(`href="${href}"`), `${name} → ${href}`);
+  }
+  assert.ok(existsSync(new URL("./public/legal.css", import.meta.url)));
+});
+
+test("プライバシーポリシーに、Google 連携のスコープと限定使用（Limited Use）の記載がある", () => {
+  // Google の OAuth の審査で見られる。スコープを変えたら apps/api/src/googleData/client.ts の REQUESTED_SCOPES と合わせる
+  assert.match(legal.privacy, /webmasters\.readonly/);
+  assert.match(legal.privacy, /analytics\.readonly/);
+  assert.match(legal.privacy, /Limited Use/);
+  assert.match(legal.privacy, /href="https:\/\/developers\.google\.com\/terms\/api-services-user-data-policy"/);
+});

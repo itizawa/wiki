@@ -76,6 +76,7 @@
   .admin-entry { color: var(--muted); font-size: 14px; }
   .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   footer { border-top: 1px solid var(--line); padding: 24px 0; color: var(--muted); font-size: 14px; }
+  footer nav { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-bottom: 8px; }
   @media (prefers-reduced-motion: no-preference) { .button { transition: filter .15s; } }
 </style>
 </head>
@@ -125,7 +126,10 @@
   </div>
 </main>
 <footer>
-  <div class="wrap">wiki — hatchery-works.com</div>
+  <div class="wrap">
+    <nav aria-label="サイト"><a href="/privacy">プライバシーポリシー</a><a href="/terms">利用規約</a></nav>
+    wiki — hatchery-works.com
+  </div>
 </footer>
 </body>
 </html>
