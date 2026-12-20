@@ -53,3 +53,9 @@ test("スマホ向けの viewport と、管理画面への入口がある", () =
   assert.match(html, /name="viewport" content="width=device-width/);
   assert.match(html, /href="https:\/\/wiki-admin\.hatchery-works\.com"/);
 });
+
+test("「公開中の wiki を読む」は、いま公開している wiki（マニュアル）を指す", () => {
+  // 以前の行き先 wiki.hatchery-works.com は、key が wiki の wiki が無くなって 404 になっていた
+  assert.match(html, /id="public-wiki-link" href="https:\/\/docs\.hatchery-works\.com"/);
+  assert.doesNotMatch(html, /href="https:\/\/wiki\.hatchery-works\.com/);
+});
