@@ -229,6 +229,15 @@ describe("site worker without a wiki host (preview, local)", () => {
     expect(http).toBe("wiki=notes; Path=/; SameSite=Lax; HttpOnly");
   });
 
+  it("sends HSTS over https only, including redirects and 404s", async () => {
+    const hsts = "max-age=15552000; includeSubDomains";
+    for (const res of [await wiki("/"), await wiki("/t/main"), await wiki("/no-such-page"), await get("https://ghost.site.test/"), await preview("/?wiki=notes")]) {
+      expect(res.headers.get("strict-transport-security")).toBe(hsts);
+    }
+    // 手元の http（wrangler dev）では付けない
+    expect((await get("http://localhost:8787/", env(files, {}))).headers.has("strict-transport-security")).toBe(false);
+  });
+
   it("serves uploaded images from the bucket on every wiki's host", async () => {
     const name = "abcdefghijklmnopqrstuvwx.png";
     const IMAGES = {

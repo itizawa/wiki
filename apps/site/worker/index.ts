@@ -60,8 +60,8 @@ export default {
     const target = resolveWiki(request, url, env);
     // wiki ではないサブドメイン（管理画面など、ほかの Worker のもの）は、そのまま本来の行き先へ渡す
     if (target === "passthrough") return fetch(request);
-    if (target instanceof Response) return withSecurityHeaders(target);
-    return withSecurityHeaders(await serve(request, url, env, target, ctx));
+    if (target instanceof Response) return withSecurityHeaders(target, url);
+    return withSecurityHeaders(await serve(request, url, env, target, ctx), url);
   },
 };
 
@@ -90,11 +90,18 @@ const SECURITY_HEADERS = {
   "referrer-policy": "strict-origin-when-cross-origin",
 };
 
-function withSecurityHeaders(res: Response): Response {
+/**
+ * https だけで開かせる（HSTS）。管理画面（apps/admin/public/_headers）・API と同じ値。preload は付けない。
+ * 手元の http（`wrangler dev`）では付けない
+ */
+const HSTS = "max-age=15552000; includeSubDomains";
+
+function withSecurityHeaders(res: Response, url: URL): Response {
   const headers = new Headers(res.headers);
   for (const [name, value] of Object.entries(SECURITY_HEADERS)) {
     if (!headers.has(name)) headers.set(name, value);
   }
+  if (url.protocol === "https:") headers.set("strict-transport-security", HSTS);
   return new Response(res.body, { status: res.status, statusText: res.statusText, headers });
 }
 

@@ -64,6 +64,22 @@ packages/shared  型、zodスキーマ（構造操作）、URLルール、構造
 
 公開サイトの Worker（`wiki-site`）は、実行時にはどちらのトークンも持たない（API を呼ばない）。
 
+### HSTS
+
+管理画面・API・公開サイト・LP の応答には、コードで `Strict-Transport-Security: max-age=15552000; includeSubDomains`（6か月）を付けている。Cloudflare のゾーン（SSL/TLS → Edge Certificates）の HSTS は使わない（設定をリポジトリに残すため）。
+
+| 対象 | 付けている場所 |
+|---|---|
+| API | `apps/api/src/app.ts`（`config.secureCookies` のときだけ。手元の http の開発では付けない） |
+| 管理画面（静的アセット） | `apps/admin/public/_headers`（Vite の開発サーバーは読まない） |
+| 公開サイト | `apps/site/worker/index.ts`（https の要求のときだけ） |
+| LP | `apps/lp/worker.mjs`（https の要求のときだけ。ルートドメインで `includeSubDomains` を付けるので、LP を一度開けばすべてのサブドメインに効く） |
+
+- `includeSubDomains` を付けるので、`hatchery-works.com` の下に http だけで出すサブドメインを作らない（ブラウザが https でしか開かなくなる）
+- 値を変えるときは4か所をそろえる
+- **`preload` は付けず、HSTS preload list にも登録しない**。一覧から外すのに数か月かかり、戻せなくなるため。登録するなら別に決める
+- 公開サイトの `/_astro/*` は Worker を通らないので付かない（HTML のページに付いていれば足りる）
+
 ### 初回の準備
 
 1. **PostgreSQL** を用意し、接続文字列を控える（プーラーを通さない直接接続のもの。`channel_binding=require` は付けない）

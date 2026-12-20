@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync, existsSync } from "node:fs";
 import { test } from "node:test";
-import worker, { redirectTarget } from "./worker.mjs";
+import worker, { HSTS, redirectTarget } from "./worker.mjs";
 
 const html = readFileSync(new URL("./public/index.html", import.meta.url), "utf8");
 
@@ -22,6 +22,18 @@ test("www は 301、ルートは静的アセットへ渡す", async () => {
   assert.equal(moved.headers.get("location"), "https://hatchery-works.com/x");
   const served = await worker.fetch(new Request("https://hatchery-works.com/"), env);
   assert.equal(await served.text(), "asset");
+});
+
+test("https の応答には HSTS（includeSubDomains、preload なし）を付け、手元の http には付けない", async () => {
+  assert.equal(HSTS, "max-age=15552000; includeSubDomains");
+  const env = { ASSETS: { fetch: async () => new Response("asset", { headers: { "content-type": "text/html" } }) } };
+  const served = await worker.fetch(new Request("https://hatchery-works.com/"), env);
+  assert.equal(served.headers.get("strict-transport-security"), HSTS);
+  assert.equal(served.headers.get("content-type"), "text/html");
+  const moved = await worker.fetch(new Request("https://www.hatchery-works.com/x"), env);
+  assert.equal(moved.headers.get("strict-transport-security"), HSTS);
+  const local = await worker.fetch(new Request("http://localhost:8787/"), env);
+  assert.equal(local.headers.has("strict-transport-security"), false);
 });
 
 test("閲覧のみであることと、問い合わせ先が書いてある", () => {
