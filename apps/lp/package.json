@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
-    "test": "node --test"
+    "test": "node --test",
+    "typecheck": "node --check worker.mjs && node --check lp.test.mjs"
   }
 }
