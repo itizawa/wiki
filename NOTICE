@@ -1,2 +1,7 @@
 ページのカバー画像として用意している画像（apps/admin/public/covers/*.svg、apps/site/public/covers/*.svg）は、
 このリポジトリのために自作した SVG で、外部の素材は使っていない。出典・ライセンスの制約は無い。
+
+MCP の道具 get_writing_guide が返す文章の指針（apps/api/src/mcp/yomiyasu.generated.ts）は、
+yomiyasu（https://github.com/nanaism/yomiyasu、Copyright (c) 2026 nanaism）の skills/yomiyasu/SKILL.md と references/ を
+scripts/update-yomiyasu.mjs でそのまま取り込んだもの。MIT License で、ライセンスの全文は同じファイルの YOMIYASU_LICENSE にあり、
+get_writing_guide の返り値（license）にも入れて返す。

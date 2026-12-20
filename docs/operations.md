@@ -28,6 +28,9 @@ packages/shared  型、zodスキーマ（構造操作）、URLルール、構造
 - 「Deploy」の手動実行（Actions → Deploy → Run workflow）と、記事の公開のあとのビルド（デプロイフック）は、変わったファイルに関係なく動く
 - `.md` や `.claude/` の中のファイルを、ビルドや実行時に読むようにしたら、`deploy.yml` の `paths-ignore` から外す（外さないと、その変更が本番に出ない）
 - `wrangler` はルートの `package.json` の devDependency で版を固定している。Actions も、手元の `pnpm --filter @wiki/api deploy` なども、Workers Builds の `npx wrangler deploy` も、その版を使う（`npx wrangler` は、版を付けなければ、リポジトリに入っている Wrangler を使う）。版を上げると3つの Worker のデプロイすべてに効く。Workers Builds が実際に使った版は、ビルドのログの先頭に出る
+- ワークフロー（`ci.yml` `deploy.yml` `video.yml`）は、`GITHUB_TOKEN` の権限を `contents: read` に絞っている。PR へのコメントなど、書き込みの要る処理を足すときは、そのジョブにだけ権限を足す
+- `CLOUDFLARE_API_TOKEN` と `CLOUDFLARE_ACCOUNT_ID` は、`wrangler deploy` を動かすステップにだけ渡す（`pnpm install` やマイグレーションのステップには渡さない）。Cloudflare を触るステップを足すときは、そのステップの `env` に書く
+- Actions（`uses:`）は、Renovate（`helpers:pinGitHubActionDigests`）がコミットの SHA で固定し、更新の PR も出す。手で `uses:` を足すときはタグのままでよく、次の Renovate の実行で SHA に直る
 
 | 対象 | 置き場所 | 設定ファイル |
 |---|---|---|
@@ -321,3 +324,17 @@ X の開発者アプリ（OAuth 2.0 のクライアント）を、この管理�
 1. GitHub の Settings → Secrets and variables → Actions に、`ROUTINE_TOKEN_KEY`（`openssl rand -base64 48`。32文字以上。`SNS_TOKEN_KEY` とは別の値）を登録し、Actions の「Deploy」を実行する。手元で試すときは、`apps/api/.env` に入れる
 2. Claude Code（claude.ai/code/routines）で Routine を作り、API のトリガーを足して、URL とトークン（作ったときに一度だけ表示される）を控える
 3. 「全体の管理」の「Routine」タブから登録する
+
+Routine に渡す依頼文には、wiki が「本文を書く・直すときは、先に `get_writing_guide` で文章の指針を読む」という1行を足す（下の「文章の指針（yomiyasu）」）。
+
+## 文章の指針（yomiyasu）
+
+AI（Routine や Claude Code などの MCP クライアント）がページの本文を書く・直すときに沿う指針として、[yomiyasu](https://github.com/nanaism/yomiyasu)（AI が書いた日本語の不自然な比喩・曖昧な主述・不要な装飾を、意味を保って直す指示書。MIT）を取り込んである。
+
+- MCP の道具 `get_writing_guide`（`wiki.read`）が、yomiyasu の指示書（`SKILL.md`）と、wiki で使うときの読み替え（検査のスクリプトは無い、「変えたところ」などの欄は本文に入れない、など）を返す。`file` に `references/...` のパスを渡すと、指示書が読むよう求める参考資料を返す
+- MCP の `initialize` の説明、`create_page`・`update_page`・`create_edit_request` の説明、Routine に渡す依頼文で、本文を書く前に読むよう伝えている。AI 側の設定は要らない
+- 取り込んだ版は `apps/api/src/mcp/yomiyasu.generated.ts` の `YOMIYASU_SOURCE`。版を上げるときは、手で直さずに次を流し、変わったファイルをコミットする（`.ts` なので、マージでデプロイされる）
+
+```sh
+node scripts/update-yomiyasu.mjs v3.5.1   # 取り込むタグ（https://github.com/nanaism/yomiyasu/releases）
+```

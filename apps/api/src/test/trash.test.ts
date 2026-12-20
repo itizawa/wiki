@@ -195,6 +195,27 @@ describe("trash", () => {
     expect((await ctx.call("GET", `${W}/pages/${parent.id}`)).status).toBe(404);
   });
 
+  it("lets only admins of the wiki delete permanently; editors can still trash and restore", async () => {
+    ctx = await setup();
+    const editor = await ctx.addUser("editor@example.com", { wiki: "editor" });
+    const page = await newPage("消すページ");
+    expect((await editor.call("DELETE", `${W}/pages/${page.id}`)).status).toBe(200);
+
+    // 編集者は完全に削除できない（取り返しがつかないので、wiki の管理者だけ）
+    const denied = await editor.call("DELETE", `${W}/pages/${page.id}/trash`);
+    expect(denied.status).toBe(403);
+    expect(denied.body.error.code).toBe("admin_only");
+    expect((await trash()).map((p) => p.id)).toEqual([page.id]);
+
+    // 元に戻すことはできる
+    expect((await editor.call("POST", `${W}/pages/${page.id}/restore`)).status).toBe(200);
+    expect((await editor.call("DELETE", `${W}/pages/${page.id}`)).status).toBe(200);
+
+    // 管理者は完全に削除できる
+    expect((await ctx.call("DELETE", `${W}/pages/${page.id}/trash`)).status).toBe(200);
+    expect(await trash()).toEqual([]);
+  });
+
   it("answers 404 for pages that are not in the trash, belong to another wiki, or went in under another page", async () => {
     ctx = await setup();
     expect((await ctx.call("POST", "/admin/wikis", { key: "notes", name: "開発ノート" })).status).toBe(201);

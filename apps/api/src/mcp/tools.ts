@@ -69,6 +69,7 @@ import { roleIn, rolesByWiki } from "../users/service";
 import { createWiki, findOpenWiki, listWikis, updateHome } from "../wikis/service";
 import { ga4Report, gscQuery } from "../googleData/service";
 import { googleDataDeps } from "../routes/google";
+import { WRITING_GUIDE_FILES, writingGuide } from "./writingGuide";
 
 /**
  * MCP の道具。どれも Cookie の API と同じ処理（楽観ロック・構造のコミット・公開の記録）を通る。
@@ -386,6 +387,19 @@ export const TOOLS = [
     },
   }),
   tool({
+    name: "get_writing_guide",
+    description:
+      "ページの本文を書く・直すときに沿う、日本語の文章の指針を返す（yomiyasu の指示書。AI が書いた日本語の不自然な比喩・曖昧な主述・不要な装飾を、意味を保って直す）。" +
+      "create_page・update_page・create_edit_request で本文を書く前に、一度読む。usage に wiki での読み替え、guide に指示書がある。" +
+      "file に files のどれか（例: references/doc-types/article.md）を渡すと、指示書が読むよう求める参考資料を返す。",
+    scope: "wiki.read",
+    input: z.object({ file: z.enum(WRITING_GUIDE_FILES as [string, ...string[]]).optional() }),
+    inputSchema: schema({ file: str("読む参考資料のパス（省略すると指示書を返す）", { enum: WRITING_GUIDE_FILES }) }, []),
+    async run(_ctx, input) {
+      return writingGuide(input.file);
+    },
+  }),
+  tool({
     name: "search_pages",
     description:
       "ページをタイトルと本文から探す。query を省くと、更新の新しい順に返す。tag（タグの名前）を渡すと、そのタグが付いたページだけにする（query と両方なら、両方を満たすもの。その wiki に無いタグは 0 件）。各ページの tags はタグの名前。",
@@ -520,7 +534,7 @@ export const TOOLS = [
   }),
   tool({
     name: "create_page",
-    description: "ページを作る（非公開の下書きとして作られ、公開はしない）。parentPageId を省くと最上位の末尾に置く。",
+    description: "ページを作る（非公開の下書きとして作られ、公開はしない）。parentPageId を省くと最上位の末尾に置く。本文を書く・直すときは、先に get_writing_guide の指針（yomiyasu）を読み、それに沿って日本語を整える。",
     scope: "wiki.write",
     // テンプレートからの作成（templateId）は MCP では受け付けないので、タイトルは必須のまま
     input: z.object({ wiki: wikiKey }).merge(createPageFields.omit({ templateId: true }).required({ title: true })),
@@ -546,7 +560,8 @@ export const TOOLS = [
   tool({
     name: "update_page",
     description:
-      "ページの本文とタイトルを保存する。baseVersionId が最新の版と違えば保存せずにエラーを返すので、get_page で読み直してからやり直す。公開中のページでも、公開側は人が公開し直すまで変わらない。",
+      "ページの本文とタイトルを保存する。baseVersionId が最新の版と違えば保存せずにエラーを返すので、get_page で読み直してからやり直す。公開中のページでも、公開側は人が公開し直すまで変わらない。" +
+      "本文を書く・直すときは、先に get_writing_guide の指針（yomiyasu）を読み、それに沿って日本語を整える。",
     scope: "wiki.write",
     input: z.object({ wiki: wikiKey, pageId, title: savePageInput.shape.title.optional() }).merge(savePageInput.omit({ title: true })),
     inputSchema: schema(
@@ -1010,7 +1025,8 @@ export const TOOLS = [
       "直し方を示せないとき（根拠が不明、古いかもしれない、など）は、kind を note にして、replacement の代わりに body（プレーンテキスト。必須）を書くと、置き換え案の無い指摘になる。" +
       "指摘は採用・却下の対象にならず、人が解決済みにする。" +
       "baseVersionId は get_page の headVersionId。最新の版でなければエラー（version_conflict）を返すので、get_page で読み直してから出し直す。" +
-      `1回に ${EDIT_REQUEST_LIMITS.items} 件まで。出したあとは書き換えられない（直すときは withdraw_edit_request で取り下げて出し直す）。`,
+      `1回に ${EDIT_REQUEST_LIMITS.items} 件まで。出したあとは書き換えられない（直すときは withdraw_edit_request で取り下げて出し直す）。` +
+      "replacement を書くときは、先に get_writing_guide の指針（yomiyasu）を読み、それに沿って日本語を整える。",
     scope: "wiki.suggest",
     input: z.object({ wiki: wikiKey, pageId }).merge(createEditRequestInput),
     inputSchema: schema(

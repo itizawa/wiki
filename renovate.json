@@ -1,6 +1,6 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "extends": ["config:recommended"],
+  "extends": ["config:recommended", "helpers:pinGitHubActionDigests"],
   "timezone": "Asia/Tokyo",
   "schedule": ["before 9am on monday"],
   "vulnerabilityAlerts": {
@@ -17,6 +17,12 @@
       "matchFileNames": ["apps/site/package.json"],
       "matchPackageNames": ["typescript"],
       "allowedVersions": "<7"
+    },
+    {
+      "description": "動画の文字起こし（video.yml）の Python は 3.12 に留める。faster-whisper の依存が新しい Python 用の wheel をそろえておらず、この workflow は CI で試されないため。上げるときは workflow_dispatch で1本流して確かめる",
+      "matchFileNames": [".github/workflows/video.yml"],
+      "matchDepNames": ["python"],
+      "enabled": false
     }
   ]
 }
