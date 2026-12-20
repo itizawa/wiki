@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>プライバシーポリシー — Hatchery wiki</title>
+<meta name="description" content="Hatchery wiki（hatchery-works.com）が受け取る情報と、その使い道。">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/legal.css">
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <a class="brand" href="/"><img src="/favicon.svg" alt="" width="28" height="28">wiki</a>
+  </div>
+</header>
+<main>
+  <div class="wrap">
+    <h1>プライバシーポリシー</h1>
+    <p class="dates">制定日：2026年12月20日</p>
+    <p class="intro">hatchery-works.com で提供する wiki のサービス「Hatchery wiki」（以下「本サービス」）の運営者（GitHub：<a href="https://github.com/itizawa">itizawa</a>、以下「運営者」）は、本サービスで受け取る情報を、このポリシーのとおりに扱います。</p>
+
+    <h2 id="scope">1. 対象</h2>
+    <p>このポリシーは、本サービスの次の場所に当てはまります。</p>
+    <ul>
+      <li>紹介のページ（hatchery-works.com）</li>
+      <li>管理画面（wiki-admin.hatchery-works.com）</li>
+      <li>公開サイト（docs.hatchery-works.com など、wiki ごとのサブドメイン）</li>
+    </ul>
+
+    <h2 id="collect">2. 受け取る情報と使い道</h2>
+
+    <h3 id="login">管理画面にログインする人</h3>
+    <p>管理画面は招待制で、Google アカウントでログインします。ログインのときに Google から次の情報を受け取り、保存します。</p>
+    <ul>
+      <li>Google のアカウント ID、メールアドレス、名前、プロフィール画像の URL</li>
+      <li>最後にログインした日時</li>
+      <li>ログインしたとき（ログインを断ったときも含む）の IP アドレスとブラウザの種類（User-Agent）</li>
+    </ul>
+    <p>これらは、本人の確認、メンバーと権限の管理、画面での表示、不正なログインの調査に使います。ログインの状態は Cookie で保ち、7日で切れます。</p>
+
+    <h3 id="content">管理画面で作るもの</h3>
+    <p>メンバーが書いたページとその版、画像、音声、コメント、編集の提案、タグ、ワークフローなどを保存します。だれが・いつ・何をしたかは操作の記録（監査ログ）に残します。音声入力では、録音を Cloudflare の AI（Workers AI）に送って文字にします。このとき録音そのものは保存しません。</p>
+
+    <h3 id="mcp">外部のアプリ（MCP）とつなぐとき</h3>
+    <p>メンバーが外部のアプリに wiki の操作を許可すると、アプリの名前と許可の記録を保存します。アプリに渡すトークンは、値をそのまま持たずにハッシュにして保存します。アプリからの操作も監査ログに残します。</p>
+
+    <h3 id="sns">X・Bluesky とつなぐとき</h3>
+    <p>wiki の管理者が X や Bluesky のアカウントをつなぐと、そのアカウントの ID・ユーザー名・表示名と、投稿に使うトークンを保存します。トークンは暗号化して保存し、その wiki からの投稿にだけ使います。つなぐのをやめると、保存していたトークンを消します。</p>
+
+    <h3 id="google-data">Google 連携（Search Console・Google アナリティクス）</h3>
+    <p>運営者は、wiki の検索の状況と閲覧の数字を見るため、Google アカウントをつないで Search Console と Google アナリティクス 4 のデータを読み取ります。求める権限は次のとおりで、どちらも読み取りだけです。</p>
+    <ul>
+      <li>Search Console のデータを見る（webmasters.readonly）</li>
+      <li>Google アナリティクスのデータを見る（analytics.readonly）</li>
+      <li>つないだアカウントのメールアドレスを知る（openid、email）</li>
+    </ul>
+    <p>つないだアカウントのメールアドレスと、Google から受け取った更新用のトークンを保存します。トークンは暗号化して保存し、画面やログには出しません。プロパティ（サイト）の一覧は、wiki ごとにどれを読むかを選ぶため、管理画面に出します。数字は、wiki ごとに選んだプロパティについて、その wiki の管理者が許可した外部のアプリ（MCP）から求められたときに、その管理者に返すためだけに使います。返した数字は保存せず、保存するのは読み取れた日時と、読み取れなかった日時とその理由だけです。</p>
+    <p>本サービスが Google API から受け取った情報の使用と他のアプリへの転送は、限定使用（Limited Use）の要件を含む <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API サービスのユーザーデータに関するポリシー</a>に従います。受け取ったデータを、広告や、AI のモデルの学習には使いません。</p>
+    <p>接続は管理画面の「全体の管理」からいつでも外せます。外すと、Google でトークンを無効にしたうえで、保存していたトークンを消します。Google アカウントの設定からも、本サービスへのアクセスを取り消せます。</p>
+    <p>このほか、wiki の閲覧数などの集計した数字を管理画面に出すため、控えとして保存することがあります。</p>
+
+    <h3 id="readers">公開サイトの読者</h3>
+    <p>公開サイトはログインせずに読めます。</p>
+    <ul>
+      <li><strong>ページの評価：</strong>星で評価を付けられるページでは、ブラウザに読者の ID を作り、ブラウザの保存領域（localStorage）に覚えます。サーバーには、この ID をハッシュにした値と付けた点数だけを保存し、1人につき1ページ1件として数えます。</li>
+      <li><strong>サイドバー：</strong>サイドバーを閉じたことを、ブラウザの保存領域に覚えます。この情報はサーバーに送りません。</li>
+      <li><strong>Google アナリティクス：</strong>wiki ごとの設定で、閲覧の状況を知るために Google アナリティクスを使うことがあります。Google は Cookie などを使って閲覧の情報を集めます。集めた情報の扱いは <a href="https://policies.google.com/technologies/partner-sites?hl=ja">Google のサービスを使用するサイトやアプリから収集した情報の Google による使用</a>にあります。<a href="https://support.google.com/analytics/answer/181881?hl=ja">Google アナリティクス オプトアウト アドオン</a>で、集められないようにできます。</li>
+      <li><strong>広告：</strong>wiki ごとの設定で、Google AdSense の広告を出すことがあります。Google などの第三者の配信事業者は、Cookie を使って、このサイトやほかのサイトを訪れた情報をもとに広告を出します。パーソナライズド広告は、<a href="https://support.google.com/My-Ad-Center-Help/answer/12155451?hl=ja">Google の広告設定（マイ アド センター）</a>で止められます。</li>
+    </ul>
+    <p>紹介のページ（hatchery-works.com）では、Cookie もアクセス解析も使いません。</p>
+
+    <h3 id="access">アクセスの記録</h3>
+    <p>本サービスは Cloudflare の上で動いています。ページを開くと IP アドレスなどが Cloudflare に届き、障害を調べるための記録に残ることがあります。また、短い時間に多すぎる要求が来ないよう、接続元の IP アドレスごとに回数を数えます。</p>
+
+    <h2 id="purpose">3. 使う目的</h2>
+    <p>受け取った情報は、次の目的に使います。</p>
+    <ul>
+      <li>本サービスを提供し、動かし続けるため</li>
+      <li>ログインした人の確認と、権限の管理のため</li>
+      <li>不正な利用を防ぎ、障害や不正を調べるため</li>
+      <li>wiki の読まれ方を知り、内容をよくするため</li>
+      <li>問い合わせに答えるため</li>
+    </ul>
+
+    <h2 id="share">4. ほかの人やサービスに渡す場合</h2>
+    <p>法令に基づく場合などを除き、本人の同意なく、受け取った情報を第三者に渡しません。ただし、本サービスを動かすため、次の外部のサービスを使っています。</p>
+    <ul>
+      <li>Cloudflare（サーバー、画像と音声の保存、音声の文字起こし）</li>
+      <li>Neon（データベース）</li>
+      <li>Google（ログイン、Search Console と Google アナリティクスの読み取り、公開サイトのアクセス解析と広告）</li>
+      <li>X、Bluesky（wiki の管理者がつないだときの投稿）</li>
+    </ul>
+    <p>これらのサービスを運営する会社は日本の外にあり、情報が日本の外のサーバーに保存されることがあります。</p>
+
+    <h2 id="security">5. 安全のための取り組み</h2>
+    <ul>
+      <li>通信はすべて https で暗号化します。</li>
+      <li>外部のサービスのトークンは暗号化して保存します。招待リンクと外部のアプリ（MCP）のトークンは、値をそのまま持たずにハッシュにして保存します。</li>
+      <li>ログインの状態は端末ごとに管理し、ほかの端末からまとめてログアウトできます。</li>
+      <li>管理画面は招待された人だけが使えます。</li>
+    </ul>
+
+    <h2 id="rights">6. 開示・訂正・削除などの求め</h2>
+    <p>本人から、保存している情報の開示・訂正・利用の停止・削除を求められたときは、本人であることを確かめたうえで、法令に従って対応します。冒頭の運営者の GitHub のページから連絡してください。</p>
+
+    <h2 id="changes">7. このポリシーの変更</h2>
+    <p>このポリシーは、必要に応じて変えることがあります。変えたときは、このページに載せた時点から効力を持ちます。</p>
+  </div>
+</main>
+<footer>
+  <div class="wrap">
+    <nav aria-label="サイト"><a href="/">トップ</a><a href="/privacy" aria-current="page">プライバシーポリシー</a><a href="/terms">利用規約</a></nav>
+    wiki — hatchery-works.com
+  </div>
+</footer>
+</body>
+</html>
