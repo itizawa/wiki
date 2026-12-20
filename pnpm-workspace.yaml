@@ -12,3 +12,8 @@ allowBuilds:
 # @cloudflare/workers-types は型定義だけで、ほぼ毎日新しい版が出るので、この待ちから外す
 minimumReleaseAgeExclude:
   - "@cloudflare/workers-types"
+
+# 依存の依存の版を上書きする。上書きする理由が無くなったら（元の依存が直した版を使うようになったら）消す
+overrides:
+  # astro > svgo 4.1.0（と css-select 6）が css-what ^7 を固定していて、脆弱性（GHSA-2xp8-p559-r942、GHSA-9j36-46c5-8qff、GHSA-4x64-245j-54h4）が直った 8.1.0 に上がらない
+  css-what: ^8.1.0
