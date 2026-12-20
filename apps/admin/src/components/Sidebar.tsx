@@ -37,7 +37,7 @@ import { Tooltip } from "./Tooltip";
 import Typography from "@mui/material/Typography";
 import useMediaQuery from "@mui/material/useMediaQuery";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { createLink, useParams } from "@tanstack/react-router";
+import { createLink, useParams, useRouterState } from "@tanstack/react-router";
 import { defaultRangeExtractor, useVirtualizer, type Range } from "@tanstack/react-virtual";
 import { childrenByParent, type StructureOpInput, type TreeNode, type Visibility } from "@wiki/shared";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FocusEvent as ReactFocusEvent, type KeyboardEvent as ReactKeyboardEvent, type MutableRefObject, type ReactNode } from "react";
@@ -213,30 +213,35 @@ export function Sidebar(props: {
         </NavItem>
         <EditRequestsNavItem onClick={props.onNavigate} />
         <TasksNavItem onClick={props.onNavigate} />
-        <NavItem to="/w/$wikiKey/calendar" icon={<Calendar size={18} />} onClick={props.onNavigate}>
-          編集カレンダー
-        </NavItem>
-        {/* Google Analytics とサーチコンソールの数字。その wiki を開ける人ならだれでも見られる */}
-        <NavItem to="/w/$wikiKey/analytics" icon={<ChartColumn size={18} />} onClick={props.onNavigate}>
-          アクセス解析
-        </NavItem>
-        {/* テンプレートの一覧と、ゴミ箱に入れたページの一覧。どちらも wiki のオブジェクトの一覧なので、入口を常に出す。下の階層（テンプレートの編集）でも選ばれた見た目になる */}
-        <NavItem to="/w/$wikiKey/templates" icon={<LayoutTemplate size={18} />} onClick={props.onNavigate}>
-          テンプレート
-        </NavItem>
-        <NavItem to="/w/$wikiKey/trash" icon={<Trash2 size={18} />} onClick={props.onNavigate}>
-          ゴミ箱
-        </NavItem>
-        {/* ブロックと実行の履歴。設定とは独立した機能なので、設定とは別の項目にする。管理者だけ */}
-        {role === "admin" && (
-          <NavItem to="/w/$wikiKey/workflows" icon={<Workflow size={18} />} onClick={props.onNavigate}>
-            ワークフロー
+        {/* 毎日は開かない画面は、見出しの下にまとめて折りたたむ（ドキュメントのツリーを上に寄せる）。開いている画面を含むまとまりは、自動で開く */}
+        <NavGroup id="plan" label="計画と分析" screens={["calendar", "analytics"]}>
+          <NavItem to="/w/$wikiKey/calendar" icon={<Calendar size={18} />} onClick={props.onNavigate}>
+            編集カレンダー
           </NavItem>
-        )}
-        {/* この wiki の設定（一般・外観・トップページ・Google 連携・メンバー・監査ログのタブ）。どのタブを開いていても選ばれた見た目にする */}
-        <NavItem to="/w/$wikiKey/settings" icon={<SlidersHorizontal size={18} />} onClick={props.onNavigate}>
-          設定
-        </NavItem>
+          {/* Google Analytics とサーチコンソールの数字。その wiki を開ける人ならだれでも見られる */}
+          <NavItem to="/w/$wikiKey/analytics" icon={<ChartColumn size={18} />} onClick={props.onNavigate}>
+            アクセス解析
+          </NavItem>
+        </NavGroup>
+        <NavGroup id="manage" label="管理" screens={["templates", "workflows", "trash", "settings"]}>
+          {/* テンプレートの一覧と、ゴミ箱に入れたページの一覧。どちらも wiki のオブジェクトの一覧なので、入口を常に出す。下の階層（テンプレートの編集）でも選ばれた見た目になる */}
+          <NavItem to="/w/$wikiKey/templates" icon={<LayoutTemplate size={18} />} onClick={props.onNavigate}>
+            テンプレート
+          </NavItem>
+          {/* ブロックと実行の履歴。設定とは独立した機能なので、設定とは別の項目にする。管理者だけ */}
+          {role === "admin" && (
+            <NavItem to="/w/$wikiKey/workflows" icon={<Workflow size={18} />} onClick={props.onNavigate}>
+              ワークフロー
+            </NavItem>
+          )}
+          <NavItem to="/w/$wikiKey/trash" icon={<Trash2 size={18} />} onClick={props.onNavigate}>
+            ゴミ箱
+          </NavItem>
+          {/* この wiki の設定（一般・外観・トップページ・Google 連携・メンバー・監査ログのタブ）。どのタブを開いていても選ばれた見た目にする */}
+          <NavItem to="/w/$wikiKey/settings" icon={<SlidersHorizontal size={18} />} onClick={props.onNavigate}>
+            設定
+          </NavItem>
+        </NavGroup>
 
         {structure.data && <StarredPages pages={structure.data.pages} openMenuKey={openMenuKey} onOpenMenu={openMenu} onNavigate={props.onNavigate} />}
 
@@ -580,6 +585,60 @@ function NavItem(props: { to: WikiScreen; exact?: boolean; icon: ReactNode; chil
       </Box>
       {props.badge}
     </RouterLink>
+  );
+}
+
+/**
+ * サイドバーの項目のまとまり。見出しを押すと、下の項目を開閉する。開閉は端末に覚える（はじめは閉じておく）。
+ * `screens` は、まとまりの中の画面の、`/w/{wiki}/` のすぐ下の名前。そのどれかを開いたら、閉じていても自動で開き、いまいる画面が隠れないようにする。
+ */
+function NavGroup({ id, label, screens, children }: { id: string; label: string; screens: readonly string[]; children: ReactNode }) {
+  const [open, setOpen] = usePersistentState(`sidebar.group.${id}`, false);
+  const screen = useRouterState({ select: (s) => s.location.pathname.split("/")[3] ?? "" });
+  const containsCurrent = screens.includes(screen);
+  useEffect(() => {
+    if (containsCurrent && !open) setOpen(true);
+    // 画面を移ったときだけ開く（開いたあとに自分で閉じたら、閉じたままにする）
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [containsCurrent]);
+  const listId = `sidebar-group-${id}`;
+  return (
+    <Box sx={{ mt: 1.5 }}>
+      <Box
+        component="button"
+        type="button"
+        aria-expanded={open}
+        aria-controls={listId}
+        onClick={() => setOpen(!open)}
+        sx={{
+          display: "flex",
+          alignItems: "center",
+          gap: 0.5,
+          width: "100%",
+          minHeight: 26,
+          pl: 1,
+          pr: 1,
+          border: 0,
+          borderRadius: 1,
+          bgcolor: "transparent",
+          color: "text.secondary",
+          font: "inherit",
+          fontSize: "0.75rem",
+          fontWeight: 600,
+          letterSpacing: "0.04em",
+          textAlign: "left",
+          cursor: "pointer",
+          "&:hover": { bgcolor: "action.hover" },
+          [TOUCH]: { minHeight: 36 },
+        }}
+      >
+        {label}
+        <Box component={ChevronRight} size={14} aria-hidden sx={{ transition: "transform 120ms", transform: open ? "rotate(90deg)" : "none" }} />
+      </Box>
+      <Collapse in={open} id={listId}>
+        {children}
+      </Collapse>
+    </Box>
   );
 }
 
