@@ -46,6 +46,11 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      # 本番の依存（dev 依存は見ない）に、深刻度 high 以上の既知の脆弱性があれば落とす。
+      # デプロイの前の確認では走らせない（変更と関係なく新しい脆弱性が公開されて、デプロイが止まらないように）。
+      # 落ちたときの直し方と、すぐに直せないものを ignore する決まりは docs/operations.md「依存の脆弱性」
+      - if: github.event_name == 'pull_request' || inputs.verify
+        run: pnpm audit --prod --audit-level high
 
       # PR では、変更したパッケージと、それに依存するパッケージだけを確かめる。
       # apps/ と packages/ の外（pnpm-lock.yaml、tsconfig.base.json、ワークフローなど）を変えたときと、PR 以外では全部を確かめる（scripts/ci-scope.sh）

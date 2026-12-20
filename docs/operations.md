@@ -288,6 +288,25 @@ pnpm --filter @wiki/e2e e2e                         # マイグレーション�
 - DB は実行をまたいで残る（テストはページのタイトルに時刻を入れて見分ける）
 - CI では、PR が管理画面か API に影響するときだけ走る（`ci.yml` の `e2e`）。管理画面を変えていない PR では、`main` でビルド済みの管理画面（Actions のキャッシュ `admin-dist-<sha>`。`main` への push の `check` が残す）を使い、ビルドを省く。マージ先との分かれ目のコミットから、管理画面に影響する変更の無い範囲をさかのぼって探し（`scripts/ci-admin-dist-keys.sh`）、見つからなければビルドする。どれを使ったかは実行の Summary に出る
 
+### 依存の脆弱性（`pnpm audit`）
+
+CI（`ci.yml` の `check`）は、PR ごとに `pnpm audit --prod --audit-level high` を走らせ、本番の依存（`dependencies`。dev 依存は見ない）に深刻度 high 以上の既知の脆弱性があれば落ちる。moderate 以下では落ちない。デプロイの前の確認（`deploy.yml` から呼ぶとき）では走らせない（変更と関係なく新しい脆弱性が公開されて、デプロイが止まらないように）。手元では同じコマンドで確かめられる。
+
+落ちたら、次の順で直す。
+
+1. 依存を上げて直す。Renovate（`renovate.json` の `vulnerabilityAlerts`）が更新の PR を出していれば、それを先にマージする
+2. 直接の依存を上げても直らない（依存の依存が古い版に固定されている）なら、`pnpm-workspace.yaml` の `overrides` で、直った版に上げる。理由と、消してよくなる条件をコメントで添える。上げたあと、型チェック・テスト・`pnpm --filter @wiki/site build:sample` が通ることを確かめる
+3. どちらもすぐにはできない（直った版が出ていない、上げると壊れる）なら、`pnpm-workspace.yaml` の `auditConfig.ignoreGhsas` に GHSA の ID を足して通す。行ごとに、どの依存の経路か、なぜ実害が無い・急がないと判断したか、いつ外すか（例：直った版が出たら）をコメントで添える。理由の無い ignore は足さない
+
+```yaml
+auditConfig:
+  ignoreGhsas:
+    # apps/site > astro > example。公開サイトのビルドのときにしか動かず、入力は自分たちの SVG だけ。example 2.0 が出たら外す
+    - GHSA-xxxx-xxxx-xxxx
+```
+
+`overrides` と `ignoreGhsas` は、元の依存が直った版を使うようになったら消す（`pnpm audit --prod` と `pnpm why -r <パッケージ>` で確かめる）。
+
 ### AI-DLC（Claude Code で、要件から実装までを段階を踏んで進める）
 
 [AI-DLC](https://github.com/awslabs/aidlc-workflows)（AI-Driven Development Life Cycle、AWS が公開している手法と道具）を、Claude Code 用に入れてある（v2.11.2）。頼みごとを書くと、作業の大きさに合った流れ（scope）を選び、要件・設計・計画・実装・テストを段階（stage）ごとに進め、段階の終わりごとに人の承認を待つ。決めたことと成果物は `aidlc/` に残る。
