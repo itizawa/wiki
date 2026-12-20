@@ -36,10 +36,12 @@ test("https の応答には HSTS（includeSubDomains、preload なし）を付�
   assert.equal(local.headers.has("strict-transport-security"), false);
 });
 
-test("閲覧のみであることが書いてあり、問い合わせフォームへのリンクは置かない", () => {
+test("閲覧のみであることが書いてあり、問い合わせの案内は置かない", () => {
   assert.match(html, /いまは閲覧のみです/);
-  // フォームはいったん置かない（仮の URL のまま「ファイルが存在しない」になっていた）
+  // 編集するのは持ち主だけなので、問い合わせの案内・フォーム・ページ内リンクは置かない
+  assert.doesNotMatch(html, /問い合わせ/);
   assert.doesNotMatch(html, /docs\.google\.com\/forms/);
+  assert.doesNotMatch(html, /href="#contact"/);
 });
 
 test("画像に代替テキストが付いていて、参照先のファイルがある", () => {
