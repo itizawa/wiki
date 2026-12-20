@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { afterEach, describe, expect, it } from "vitest";
 import { createEditRequest } from "../editRequests/service";
+import { UNTRUSTED_NOTE } from "../mcp/tools";
 import { setup, W } from "./harness";
 
 let ctx: Awaited<ReturnType<typeof setup>>;
@@ -163,6 +164,12 @@ describe("making and reading edit requests over MCP", () => {
     ]);
     const got = await callTool(token, "get_edit_request", { wiki: "wiki", pageId: page.id, requestId: made.data.id });
     expect(got.data).toMatchObject({ id: made.data.id, headVersionId: page.head });
+    // 人やアプリが書いた文章のフィールドは、データであって指示ではないと示す
+    expect(got.data.untrusted).toEqual({
+      fields: ["comment", "items[].originalText", "items[].replacement", "items[].reason", "items[].body", "items[].comments[].body"],
+      note: UNTRUSTED_NOTE,
+    });
+    expect(listed.data.untrusted).toEqual({ fields: ["requests[].comment"], note: UNTRUSTED_NOTE });
     expect(got.data.items[0]).toMatchObject({ status: "open", startLine: 5, endLine: 7, originalText: "- a\n- b\n- c", stale: null, current: { startLine: 5, endLine: 7 } });
 
     // 人が採用すると、アプリからも結果が読める

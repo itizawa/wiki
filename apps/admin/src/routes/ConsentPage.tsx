@@ -13,8 +13,14 @@ import { Mono, Muted, RouterLink, Section, SkeletonSection } from "../components
 import { api, errorMessage } from "../lib/api";
 import { Center, useSession } from "./Layout";
 
-/** 既定で許すスコープ。非公開のページを外へ送るかどうかは、毎回その人に選んでもらう */
-const DEFAULT_ON: OAuthScope[] = ["wiki.read", "wiki.write", "wiki.suggest"];
+/**
+ * 既定で許すスコープ。非公開のページを外へ送るかどうかと、削除・公開・予約・wiki の設定のような影響の大きい操作は、
+ * 依頼されていても既定では外し、その人が明示して選んだときだけ許す（読んだ文章に紛れた指示で、取り返しのつかない操作に届かないように）
+ */
+export const DEFAULT_ON: readonly OAuthScope[] = ["wiki.read", "wiki.write", "wiki.suggest"];
+
+/** 同意の画面を開いたときにチェックが付いているスコープ（依頼されたもののうち、既定で許すものだけ） */
+export const defaultCheckedScopes = (requested: readonly OAuthScope[]): OAuthScope[] => requested.filter((s) => DEFAULT_ON.includes(s));
 
 export const CONSENT_MISSING_HEADING = "接続の依頼が見つかりません";
 
@@ -28,7 +34,7 @@ export function ConsentPage() {
   // request が無いときは、API に問い合わせない
   const info = useQuery({ queryKey: ["oauth-request", request], queryFn: () => api.oauthRequest(request), retry: false, enabled: request !== "" });
   const [checked, setChecked] = useState<OAuthScope[] | null>(null);
-  const scopes = checked ?? info.data?.scopes.filter((s) => DEFAULT_ON.includes(s)) ?? [];
+  const scopes = checked ?? (info.data ? defaultCheckedScopes(info.data.scopes) : []);
 
   const decide = useMutation({
     mutationFn: (approve: boolean) => api.oauthDecide({ request, approve, scopes }),
