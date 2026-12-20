@@ -41,33 +41,60 @@ const LIST_TYPES = new Set(["bulletList", "orderedList", "taskList"]);
 /** リストの項目の始まりの行（字下げ、項目の印、空白か行末） */
 const LIST_MARKER = /^([ \t]*)(?:[-*+]|\d{1,9}[.)])(?:[ \t]|$)/;
 
+/** 読んでいる最中の本文について、読み手がトークンをブロックにした組を覚えるところ */
+type Recorder = { produced: Map<Token, JSONContent[]>; topLevel: Token[]; depth: number };
+let recording: Recorder | null = null;
+
 /**
- * 本文を、エディタと同じ読み方で文書にし、行の範囲とブロックの対応付けも返す。
- * `doc` は、そのまま読み取り専用のエディタに入れられる（`path` は、この `doc` の中の場所）。
+ * 読み手（`MarkdownManager`）は1つだけ作って使い回す。
+ *
+ * 本文を読むたびに作ると、作るたびに `marked` の拡張が登録される。@tiptap/markdown 3.35.2 までは、その登録先が
+ * 全体で共有の `marked` だったので、作るたびに拡張が積み重なり、あとから読む本文ほど遅くなった
+ * （編集リクエストの提案1つで何度も読むので、テストでは1本が数秒かかり、混んだマシンで上限の5秒を超えた。#560）。
+ * 3.35.3 で読み手ごとの `marked` になって積み重ならなくなったが、作り直す理由も無いので、使い回す。
  */
-export function parseBodyWithLines(bodyMd: string): { doc: JSONContent; units: BlockUnit[] } {
+let sharedReader: MarkdownManager | null = null;
+function reader(): MarkdownManager {
+  if (sharedReader) return sharedReader;
   const manager = new MarkdownManager({ extensions: editorExtensions, markedOptions: { gfm: true } });
   // 読み手がトークンをブロックにするたびに、その組を覚える（入れ子の中のトークンも通る）
-  const produced = new Map<Token, JSONContent[]>();
-  const topLevel: Token[] = [];
-  let depth = 0;
   const parser = manager as unknown as TokenParser;
   const original = parser.parseToken?.bind(manager);
   // 読み手の作りが変わって間に入れなくなったら、対応付けは空になる（本文は出る。項目は、場所を示さずに並ぶ）
   if (original) {
     parser.parseToken = (token, implicit) => {
-      if (depth === 0) topLevel.push(token);
-      depth++;
+      const r = recording;
+      if (!r) return original(token, implicit);
+      if (r.depth === 0) r.topLevel.push(token);
+      r.depth++;
       try {
         const parsed = original(token, implicit);
-        produced.set(token, parsed === null ? [] : Array.isArray(parsed) ? parsed : [parsed]);
+        r.produced.set(token, parsed === null ? [] : Array.isArray(parsed) ? parsed : [parsed]);
         return parsed;
       } finally {
-        depth--;
+        r.depth--;
       }
     };
   }
-  const doc = manager.parse(bodyMd);
+  return (sharedReader = manager);
+}
+
+/**
+ * 本文を、エディタと同じ読み方で文書にし、行の範囲とブロックの対応付けも返す。
+ * `doc` は、そのまま読み取り専用のエディタに入れられる（`path` は、この `doc` の中の場所）。
+ */
+export function parseBodyWithLines(bodyMd: string): { doc: JSONContent; units: BlockUnit[] } {
+  const recorder: Recorder = { produced: new Map(), topLevel: [], depth: 0 };
+  const { produced, topLevel } = recorder;
+  // 読むのは同期で終わる。読んでいる途中で別の本文を読んでも混ざらないよう、前のものを戻す
+  const previous = recording;
+  recording = recorder;
+  let doc: JSONContent;
+  try {
+    doc = reader().parse(bodyMd);
+  } finally {
+    recording = previous;
+  }
 
   // 文書の中の、ブロックの場所
   const paths = new Map<JSONContent, number[]>();
