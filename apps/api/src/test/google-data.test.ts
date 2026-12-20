@@ -6,6 +6,7 @@ import { loadConfig } from "../config";
 import { decryptToken } from "../crypto/token";
 import { auditLogs, googleConnections } from "../db/schema";
 import { setup, testConfig, W } from "./harness";
+import { UNTRUSTED_NOTE } from "../mcp/tools";
 
 /**
  * 「全体の管理」の Google 連携（Search Console・GA4 を OAuth で読む）と、MCP の gsc_query・ga4_report。
@@ -315,6 +316,8 @@ describe("google data: MCP tools", () => {
     });
     expect(res.isError).toBe(false);
     expect(res.data).toEqual({
+      // 検索のクエリは外の人が入力した文字なので、データとして示す
+      untrusted: { fields: ["rows[].keys"], note: UNTRUSTED_NOTE },
       siteUrl: SITE,
       startDate: "2026-10-16",
       endDate: "2026-11-12",
@@ -381,6 +384,7 @@ describe("google data: MCP tools", () => {
     });
     expect(res.isError).toBe(false);
     expect(res.data).toEqual({
+      untrusted: { fields: ["rows[].dimensionValues"], note: UNTRUSTED_NOTE },
       propertyId: "123456789",
       startDate: "2026-11-01",
       endDate: "2026-11-14",
