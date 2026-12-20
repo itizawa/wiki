@@ -119,6 +119,18 @@ describe("auth", () => {
     expect((await ctx.call("POST", `${W}/pages`, { title: "x" }, { origin: "https://evil.example" })).headers.get("x-frame-options")).toBe("DENY");
   });
 
+  it("sends HSTS only when served over https (secureCookies)", async () => {
+    ctx = await setup({ config: { secureCookies: true, adminOrigin: "https://admin.test" } });
+    expect((await ctx.call("GET", "/health")).headers.get("strict-transport-security")).toBe("max-age=15552000; includeSubDomains");
+    // エラーの応答にも付く
+    expect((await ctx.call("GET", "/admin/me")).headers.get("strict-transport-security")).toBe("max-age=15552000; includeSubDomains");
+    await ctx.close();
+
+    // 手元の開発（http）では付けない
+    ctx = await setup();
+    expect((await ctx.call("GET", "/health")).headers.has("strict-transport-security")).toBe(false);
+  });
+
   it("rejects cross-origin mutations", async () => {
     ctx = await setup();
     const res = await ctx.call("POST", `${W}/pages`, { title: "x" }, { origin: "https://evil.example" });

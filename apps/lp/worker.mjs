@@ -10,10 +10,23 @@ export function redirectTarget(requestUrl) {
   return url.toString();
 }
 
+/**
+ * https だけで開かせる（HSTS）。ルートドメインで includeSubDomains を付けると、管理画面と公開サイトのサブドメインにも効く。
+ * 管理画面・API・公開サイトと同じ値。preload は付けない。手元の http（`wrangler dev`）では付けない
+ */
+export const HSTS = "max-age=15552000; includeSubDomains";
+
+function withHsts(request, res) {
+  if (new URL(request.url).protocol !== "https:") return res;
+  const headers = new Headers(res.headers);
+  headers.set("strict-transport-security", HSTS);
+  return new Response(res.body, { status: res.status, statusText: res.statusText, headers });
+}
+
 export default {
   async fetch(request, env) {
     const target = redirectTarget(request.url);
-    if (target) return Response.redirect(target, 301);
-    return env.ASSETS.fetch(request);
+    if (target) return withHsts(request, Response.redirect(target, 301));
+    return withHsts(request, await env.ASSETS.fetch(request));
   },
 };

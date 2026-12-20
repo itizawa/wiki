@@ -45,6 +45,12 @@ const SECURITY_HEADERS = {
   "content-security-policy": "default-src 'none'; frame-ancestors 'none'",
 };
 
+/**
+ * https だけで開かせる（HSTS）。サブドメイン（公開サイトの {key}.hatchery-works.com）もすべて https なので includeSubDomains を付ける。
+ * preload は付けない（一覧から外すのに時間がかかるので、別に決める）。手元の開発（http）では付けない
+ */
+const HSTS = "max-age=15552000; includeSubDomains";
+
 export function createApp(deps: Deps) {
   const app = new Hono<AppEnv>();
 
@@ -64,6 +70,7 @@ export function createApp(deps: Deps) {
     for (const [name, value] of Object.entries(SECURITY_HEADERS)) {
       if (!c.res.headers.has(name)) c.res.headers.set(name, value);
     }
+    if (deps.config.secureCookies) c.res.headers.set("strict-transport-security", HSTS);
   });
   // `__Host-` を付ける前の名前の Cookie は、セッションを見る経路に来たら消す（401 などのエラーの応答にも付ける）。
   // 画像（/images）のようにキャッシュさせる応答には Set-Cookie を付けない
