@@ -3,6 +3,7 @@
 // - ある wiki の内容（非公開・限定公開を含む）が、別の wiki の出力に混ざっていないこと
 // - Google のタグ（Analytics・サーチコンソール）が、設定した wiki の公開ページにだけ入り、限定公開のページに入っていないこと
 // - AdSense のタグと ads.txt が、設定した wiki の公開ページにだけ入り、限定公開のページと 404 に入っていないこと
+// - CSP の script-src（csp-script-src.txt）のハッシュが、ページのスクリプトと食い違っていないこと
 import { createHash } from "node:crypto";
 import { readFile, readdir, stat } from "node:fs/promises";
 import { join } from "node:path";
@@ -36,7 +37,7 @@ check(!(await exists("wiki/t")), "pages are not re-displayed under /t/ (the tree
 check(await exists(`wiki/u/${key}/index.html`), "unlisted page is generated under /u/{key}/");
 check(await exists("wiki/404.html"), "each wiki has its own 404 page");
 const top = (await readdir(dist)).sort();
-check(top.join() === ["_astro", "_headers", "covers", "favicon.svg", "notes", "wiki"].join(), `the output holds only the shared assets and one directory per wiki (got ${top.join(", ")})`);
+check(top.join() === ["_astro", "_headers", "covers", "csp-script-src.txt", "favicon.svg", "notes", "wiki"].join(), `the output holds only the shared assets and one directory per wiki (got ${top.join(", ")})`);
 
 // ページのアイコン（絵文字）：タイトルとツリーのナビには出し、<title> には入れない
 const iconPage = await read("wiki/p/aaaaaaaaa1.html");
@@ -50,7 +51,7 @@ check(/<a href="\/p\/aaaaaaaaa1"><span[^>]*aria-hidden="true"[^>]*>👋<\/span>�
 check(!/<h1[^>]*>\s*<span/.test(noIconPage), "a page without an icon has nothing before its title");
 check(!/<title>[^<]*👋/.test(iconPage), "the icon is not part of <title>");
 check(
-  iconPage.includes("data-rating-embed") && iconPage.includes("RatingEmbeds") && !iconPage.includes("@rating") && !noIconPage.includes("RatingEmbeds"),
+  iconPage.includes("data-rating-embed") && /component-url="[^"]*RatingEmbeds/.test(iconPage) && !iconPage.includes("@rating") && !/component-url="[^"]*RatingEmbeds/.test(noIconPage),
   "a page with @rating gets the rating slot and its island; a page without it gets neither",
 );
 check(noIconPage.includes('rel="canonical" href="http://wiki.localhost:4321/p/aaaaaaaaa2"'), "a page has canonical to /p/ on the wiki's origin");
@@ -130,7 +131,7 @@ const fragmentTexts = await Promise.all(
 check(fragmentTexts.length > 0 && fragmentTexts.every((t) => t.includes("設計メモ") && !t.includes("ページ一覧を閉じる") && !t.includes("ページ一覧を開く") && !t.includes("サイドバーを")), "the search index holds no text of the tree button or drawer");
 
 // ---- 広い画面のサイドバー（閉じる・開く）
-const hasSidebarState = (html) => html.includes('localStorage.getItem(key) === closed') && html.includes('"wiki:sidebar"');
+const hasSidebarState = (html) => html.includes('localStorage.getItem("wiki:sidebar")==="closed"');
 check(
   [iconPage, topPage].every((html) => hasSidebarState(html) && /<button[^>]*data-sidebar-close[^>]*\bhidden\b[^>]*aria-label="サイドバーを閉じる"/.test(html)),
   "pages with the tree nav restore the closed sidebar before drawing, and have the close button (hidden until the script runs)",
@@ -172,30 +173,38 @@ check(!(await read("notes/p/bbbbbbbbb1.html")).includes("このページにリ�
 // Google のタグ：設定のある wiki（サンプルでは wiki）の公開ページ・一覧・検索・404 に入れる。限定公開のページからは何も送らない
 const gaId = "G-SAMPLE1234";
 const verification = "sampleVerification_0123-abc";
-const gaSrc = `<script async src="https://www.googletagmanager.com/gtag/js?id=${gaId}"></script>`;
+// 読み込み（googletagmanager.com）は、埋め込みのスクリプトが <script> を作って行う（CSP の 'strict-dynamic' で許すため）
+const gaScript = (html) => /<script data-ga-id="([^"]*)"( data-skip-unlisted)?>([\s\S]*?)<\/script>/.exec(html);
+const loadsGa = (html) => {
+  const m = gaScript(html);
+  return m?.[1] === gaId && m[3].includes('window.gtag("config",gaId)') && m[3].includes('"https://www.googletagmanager.com/gtag/js?id="+encodeURIComponent(gaId)');
+};
 const verificationMeta = `<meta name="google-site-verification" content="${verification}">`;
 const withTags = { "wiki/index.html": await read("wiki/index.html"), "wiki/p/aaaaaaaaa1.html": intro, "wiki/p/aaaaaaaaa2.html": noIconPage, "wiki/search.html": await read("wiki/search.html") };
 for (const [path, html] of Object.entries(withTags)) {
-  check(html.includes(gaSrc) && html.includes(`const gaMeasurementId = "${gaId}";`) && html.includes('window.gtag("config", gaMeasurementId)'), `${path} loads the Google tag with the wiki's measurement id`);
+  check(loadsGa(html) && gaScript(html)?.[2] === undefined && !html.includes("<script async src="), `${path} loads the Google tag with the wiki's measurement id (from the inline script)`);
   check(html.includes(verificationMeta), `${path} has the Search Console verification meta`);
 }
 const googleWords = ["googletagmanager", "google-site-verification", "gtag", "dataLayer", gaId, verification];
 const inUnlisted = googleWords.filter((w) => unlisted.includes(w));
 check(inUnlisted.length === 0, `an unlisted page has no Google tag and no verification meta${inUnlisted.length ? ` (${inUnlisted.join(", ")})` : ""}`);
 const notFoundPage = await read("wiki/404.html");
-check(notFoundPage.includes(`const gaMeasurementId = "${gaId}";`) && notFoundPage.includes("googletagmanager.com/gtag/js?id="), "the 404 page has the Google tag");
+check(loadsGa(notFoundPage), "the 404 page has the Google tag");
 // 404 は無くなった限定公開の URL（/u/...）でも返るので、その URL では読み込まない形にしている
 check(
-  !notFoundPage.includes(gaSrc) && notFoundPage.includes("const skipUnlistedPaths = true;") && notFoundPage.includes('location.pathname.startsWith("/u/")'),
+  gaScript(notFoundPage)?.[2] !== undefined && /if\(skipUnlisted!==undefined&&location\.pathname\.startsWith\("\/u\/"\)\)return;/.test(gaScript(notFoundPage)?.[3] ?? ""),
   "the 404 page does not load the Google tag when the URL is under /u/",
 );
 
 // AdSense：設定のある wiki（サンプルでは wiki）の公開ページ・一覧・検索に入れる。限定公開のページと 404 には出さない
 const adsenseId = "ca-pub-1234567890123456";
 const adsenseMeta = `<meta name="google-adsense-account" content="${adsenseId}">`;
-const adsenseSrc = `<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${adsenseId}" crossorigin="anonymous"></script>`;
+// 読み込みは、埋め込みのスクリプトが <script>（crossorigin="anonymous"）を作って行う（CSP の 'strict-dynamic' で許すため）
+const adsenseScript = new RegExp(
+  `<script data-src="https://pagead2\\.googlesyndication\\.com/pagead/js/adsbygoogle\\.js\\?client=${adsenseId}">[^<]*tag\\.crossOrigin="anonymous"[^<]*</script>`,
+);
 for (const [path, html] of Object.entries(withTags)) {
-  check(html.includes(adsenseMeta) && html.includes(adsenseSrc), `${path} has the AdSense account meta and the auto ads code`);
+  check(html.includes(adsenseMeta) && adsenseScript.test(html), `${path} has the AdSense account meta and the auto ads code`);
 }
 const adsenseWords = ["adsbygoogle", "google-adsense-account", "googlesyndication", adsenseId];
 const adsenseInUnlisted = adsenseWords.filter((w) => unlisted.includes(w));
@@ -323,6 +332,50 @@ check(!(await read("wiki/404.html")).includes("ld+json") && !unlisted.includes("
 // トップの description：自由記述（introMd）の抜粋。自由記述の無い wiki には出さない
 check(/<meta name="description" content="[^"]*この wiki の紹介文です/.test(await read("wiki/index.html")), "the top has a description from the intro text");
 check(!/<meta name="description"/.test(notesIndex), "a top without an intro text has no description");
+
+// CSP：ページのスクリプトがすべて script-src（csp-script-src.txt。Worker が Report-Only のヘッダーにする）で許されること。
+// 'strict-dynamic' のもとでは 'self' と URL は無視されるので、どのスクリプトもハッシュで許されていなければならない
+// - 埋め込みのスクリプト（JSON-LD は実行されないので除く）と import map：中身のハッシュが script-src にある
+// - <script src> と import()：同じオリジンのファイルで、import map の integrity にあり、その値がファイルのハッシュと合い、script-src にある
+// - ページに Astro の CSP の meta が残っていない（meta の CSP は Report-Only にできず、必ず効いてしまう）
+const sha256 = (content) => `sha256-${createHash("sha256").update(content).digest("base64")}`;
+const scriptSrc = (await read("csp-script-src.txt")).trim();
+const allowed = new Set(scriptSrc.split(" ").filter((s) => s.startsWith("'sha256-")).map((s) => s.slice(1, -1)));
+check(
+  scriptSrc.startsWith("script-src ") &&
+    ["'strict-dynamic'", "'wasm-unsafe-eval'", "https://www.googletagmanager.com", "https://pagead2.googlesyndication.com"].every((s) => scriptSrc.split(" ").includes(s)) &&
+    !/'unsafe-inline'|'unsafe-eval'/.test(scriptSrc),
+  "csp-script-src.txt is a script-src with 'strict-dynamic', the Google hosts (for older browsers), and no 'unsafe-inline' or 'unsafe-eval'",
+);
+const cspProblems = [];
+const allHtml = [...(await readAll("wiki")), ...(await readAll("notes"))].filter((f) => f.path.endsWith(".html"));
+for (const { path, text } of allHtml) {
+  if (/http-equiv="content-security-policy"/i.test(text)) cspProblems.push(`${path}: a CSP meta tag is left`);
+  const integrity = JSON.parse(/<script type="importmap">([\s\S]*?)<\/script>/.exec(text)?.[1] ?? '{"integrity":{}}').integrity;
+  for (const m of text.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/g)) {
+    const [, attrs, body] = m;
+    if (/type="application\/ld\+json"/.test(attrs)) continue;
+    const src = /(?:^|\s)src="([^"]*)"/.exec(attrs)?.[1];
+    if (src === undefined) {
+      if (!allowed.has(sha256(body))) cspProblems.push(`${path}: an inline script is not in script-src: ${body.slice(0, 80)}`);
+    } else if (!src.startsWith("/")) {
+      cspProblems.push(`${path}: an external <script src="${src}"> is not allowed under 'strict-dynamic' (load it from an inline script)`);
+    } else if (!integrity[src] || !allowed.has(integrity[src])) {
+      cspProblems.push(`${path}: <script src="${src}"> has no integrity in the import map, or its hash is not in script-src`);
+    }
+  }
+  for (const [src, hash] of Object.entries(integrity)) {
+    const file = src.startsWith("/_astro/") ? src : join(path.split("/")[0], src);
+    const content = await readFile(join(dist, file)).catch(() => null);
+    if (!content) cspProblems.push(`${path}: the import map lists ${src}, which is not in the output`);
+    else if (sha256(content) !== hash || !allowed.has(hash)) cspProblems.push(`${path}: the hash of ${src} does not match the import map or script-src`);
+  }
+}
+check(allHtml.length > 0 && cspProblems.length === 0, `every script on every page is allowed by csp-script-src.txt${cspProblems.length ? `:\n  ${[...new Set(cspProblems)].slice(0, 10).join("\n  ")}` : ""}`);
+check(
+  allHtml.every((f) => JSON.parse(/<script type="importmap">([\s\S]*?)<\/script>/.exec(f.text)?.[1] ?? "{}").integrity?.["/pagefind/pagefind.js"]),
+  "the import map has the integrity of the search script (/pagefind/pagefind.js, made after Astro)",
+);
 
 if (failures > 0) {
   console.error(`${failures} check(s) failed`);

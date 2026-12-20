@@ -159,6 +159,39 @@ describe("site worker", () => {
     expect((await wiki("/u/SecretKey/")).headers.get("referrer-policy")).toBe("no-referrer");
   });
 
+  it("sends the build's script-src as a Report-Only CSP on HTML responses, reading the file once", async () => {
+    const scriptSrc = "script-src 'self' 'sha256-AAAA' 'strict-dynamic'";
+    const html = (body: string, status = 200) => new Response(body, { status, headers: { "content-type": "text/html; charset=utf-8" } });
+    const withPolicy = {
+      ...files,
+      "/csp-script-src.txt": `${scriptSrc}\n`,
+      "/wiki/": html("<h1>wiki のトップ</h1>"),
+      "/wiki/p/abcdefghij": html("<h1>記事</h1>"),
+      "/wiki/u/SecretKey/": html("<h1>限定公開</h1>"),
+    };
+    const e = env(withPolicy);
+    for (const path of ["/", "/p/abcdefghij", "/u/SecretKey/", "/p/zzzzzzzzzz"]) {
+      const res = await wiki(path, e);
+      expect(res.headers.get("content-security-policy-report-only")).toBe(scriptSrc);
+      // 本番の CSP（止めるほう）は、まだスクリプトを絞らない
+      expect(res.headers.get("content-security-policy")).not.toContain("script-src");
+    }
+    // ファイルは Worker が動いている間に1度だけ読む
+    expect(e.requested.filter((p) => p === "/csp-script-src.txt")).toHaveLength(1);
+    // HTML でない応答（JSON・画像・リダイレクト）には付けない
+    for (const res of [await wiki("/nav.0123456789abcdef.json", e), await wiki("/t/main", e), await get("https://ghost.site.test/", e)]) {
+      expect(res.headers.has("content-security-policy-report-only")).toBe(false);
+    }
+    // ファイルはブラウザからは開けない（wiki のディレクトリの外）
+    expect((await wiki("/csp-script-src.txt", e)).status).toBe(404);
+  });
+
+  it("sends no Report-Only CSP when the build has no script-src file", async () => {
+    const res = await wiki("/", env({ ...files, "/wiki/": new Response("<h1>top</h1>", { headers: { "content-type": "text/html" } }) }));
+    expect(res.status).toBe(200);
+    expect(res.headers.has("content-security-policy-report-only")).toBe(false);
+  });
+
   it("marks unlisted pages noindex and no-referrer", async () => {
     const res = await wiki("/u/SecretKey/");
     expect(res.status).toBe(200);

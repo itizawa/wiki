@@ -1,3 +1,5 @@
+// @wiki/shared（zod）より先に読み込む
+import "../lib/zodJitless";
 import { RATING_MAX, ratingBarWidths, type RatingSummary } from "@wiki/shared";
 import { Star } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
