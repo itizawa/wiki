@@ -24,7 +24,7 @@ describe("Sidebar のまとまり（NavGroup）", () => {
     expect(groups.map((g) => g[1])).toEqual(["plan", "manage"]);
   });
 
-  it.each(groups.map((g) => [g[1], g[2], g[3]] as const))("%s の中の画面は、すべて screens に入っている（開いたら自動で開く）", (_id, screens, body) => {
+  it.each(groups.map((g) => [g[1] ?? "", g[2] ?? "", g[3] ?? ""] as const))("%s の中の画面は、すべて screens に入っている（開いたら自動で開く）", (_id, screens, body) => {
     const listed = [...screens.matchAll(/"(\w+)"/g)].map((m) => m[1]);
     const items = [...body.matchAll(/<NavItem to="\/w\/\$wikiKey\/(\w+)"/g)].map((m) => m[1]);
     expect(items.length).toBeGreaterThan(0);
