@@ -34,14 +34,14 @@ jobs:
       group: ci-${{ github.event.pull_request.number || github.run_id }}
       cancel-in-progress: true
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # PR では、変更したパッケージをマージ先との差分から決めるので、履歴を全部取る（0）。
           # デプロイの前の確認は全部を確かめるので、先頭のコミットだけでよい（1）。
           # 式の中の 0 は偽として扱われるので、「PR なら 0」を && の右に置かない
           fetch-depth: ${{ github.event_name != 'pull_request' && 1 || 0 }}
-      - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v7
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
           cache: pnpm
@@ -73,7 +73,7 @@ jobs:
       # ビルドに渡す環境変数は無い（vite.config.ts の API_ORIGIN は `pnpm dev` のプロキシ用）ので、どこでビルドしても同じものになる。
       # 環境変数でビルドの中身を変えるようにしたら、deploy.yml から呼ぶときにも同じ値を渡す
       - if: contains(steps.scope.outputs.affected, '@wiki/admin')
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: admin-dist
           path: apps/admin/dist
@@ -86,7 +86,7 @@ jobs:
       # main のキャッシュは、main へ向けた PR から読める。7日使われなければ消え、リポジトリ全体で 10GB を超えると古いものから消える（1つ 3MB ほど）。
       # path は取り出す側（e2e）と同じ文字列にする（違うとキャッシュの版が変わり、見つからない）
       - if: contains(steps.scope.outputs.affected, '@wiki/admin') && github.event_name == 'push' && github.ref == 'refs/heads/main'
-        uses: actions/cache/save@v6
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: apps/admin/dist
           key: admin-dist-${{ github.sha }}
@@ -119,12 +119,12 @@ jobs:
           --health-timeout 5s
           --health-retries 10
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # main のビルドを探すのに、マージ先の履歴をさかのぼる
           fetch-depth: 0
-      - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v7
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
           cache: pnpm
@@ -152,7 +152,7 @@ jobs:
         id: cache
         if: steps.keys.outputs.key != ''
         continue-on-error: true
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: apps/admin/dist
           key: ${{ steps.keys.outputs.key }}
@@ -160,7 +160,7 @@ jobs:
           restore-keys: ${{ steps.keys.outputs.restore-keys }}
       - name: Download admin build from check
         if: contains(needs.check.outputs.affected, '@wiki/admin')
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: admin-dist
           path: ${{ runner.temp }}/admin-dist
@@ -192,7 +192,7 @@ jobs:
         id: playwright
         run: echo "version=$(pnpm --filter @wiki/e2e exec playwright --version | awk '{print $NF}')" >> "$GITHUB_OUTPUT"
       - id: browsers
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}
@@ -209,7 +209,7 @@ jobs:
           export E2E_DATABASE_URL="postgres://postgres:$(openssl rand -hex 8)@localhost:5432/wiki_e2e"
           pnpm --filter @wiki/e2e e2e
       - if: failure()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: e2e-report
           path: |
