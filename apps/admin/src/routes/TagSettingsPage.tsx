@@ -146,7 +146,8 @@ function TagsSection() {
       ...tagColumnLayout.site,
       render: (t) => (
         <FormControlLabel
-          sx={{ m: 0, whiteSpace: "nowrap" }}
+          sx={{ m: 0, whiteSpace: "nowrap", minHeight: { xs: 40, md: 0 } }}
+          slotProps={{ typography: { variant: "body2" } }}
           control={
             <Switch
               size="small"
