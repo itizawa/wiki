@@ -1,6 +1,7 @@
 import { Extension, type Editor } from "@tiptap/react";
-import { Plugin, PluginKey, type EditorState } from "@tiptap/pm/state";
-import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
+import type { Node } from "@tiptap/pm/model";
+import { Plugin, PluginKey, Selection, type EditorState, type Transaction } from "@tiptap/pm/state";
+import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import { api, errorMessage } from "../lib/api";
 import { imageFileProblem } from "./imageFile";
 
@@ -9,14 +10,60 @@ export function imageFiles(data: DataTransfer | null): File[] {
   return Array.from(data?.files ?? []).filter((f) => f.type.startsWith("image/"));
 }
 
-type Meta = { add: { id: object; pos: number } } | { remove: { id: object } };
+/** アップロード中の1枚。同じ位置に並ぶものは、入れ始めた順（`order`）に入れる */
+type Upload = { order: number };
+type Meta = { add?: { id: Upload; pos: number }[]; remove?: Upload[] };
 
 const key = new PluginKey<DecorationSet>("imageUpload");
+let uploads = 0;
 
-/** アップロード中の画像の目印（編集で位置がずれても追いかける）の、いまの位置 */
-function placeholderPos(state: EditorState, id: object): number | null {
-  const found = key.getState(state)?.find(undefined, undefined, (spec) => spec.id === id);
-  return found?.[0]?.from ?? null;
+/** アップロード中の画像の目印（編集で位置がずれても追いかける）。`pos` を渡すと、その位置にあるものだけ */
+const placeholders = (state: EditorState, pos?: number) =>
+  (key.getState(state)?.find(pos, pos) ?? []).filter((d) => pos === undefined || d.from === pos).map((d) => ({ id: d.spec.id as Upload, pos: d.from }));
+
+/** 目印を置く */
+export function startUpload(state: EditorState, pos: number): { id: Upload; tr: Transaction } {
+  const id: Upload = { order: uploads++ };
+  return { id, tr: state.tr.setMeta(key, { add: [{ id, pos }] } satisfies Meta) };
+}
+
+/** 目印を外すだけで、何も入れない */
+export const cancelUpload = (state: EditorState, id: Upload) => state.tr.setMeta(key, { remove: [id] } satisfies Meta);
+
+/**
+ * 目印を外し、その位置に画像を入れる。目印のあった段落ごと消されていたら、入れない。
+ * 空の段落は画像と入れ替わるので、同じ段落にあるほかの目印も一緒に消える（画像を2枚同時に貼ったときの2枚目など）。
+ * それらを、入れ始めた順に画像の前か後ろへ置き直す。どの順にアップロードが終わっても、画像は貼った順に並ぶ。
+ */
+export function finishUpload(state: EditorState, id: Upload, image: Node): Transaction {
+  const pos = placeholders(state).find((p) => p.id === id)?.pos;
+  if (pos === undefined) return cancelUpload(state, id);
+  const others = placeholders(state, pos).filter((p) => p.id !== id);
+
+  const $pos = state.doc.resolve(pos);
+  const { parent } = $pos;
+  let [from, to] = [pos, pos];
+  if (parent.isTextblock && !parent.type.spec.code && parent.childCount === 0) {
+    to = pos + 1;
+    // 箇条書きの項目のように、先頭に段落が要る場所では、空の段落を残してその後ろに入れる
+    const replaceable = $pos.node(-1).canReplaceWith($pos.index(-1), $pos.index(-1) + 1, image.type);
+    from = replaceable ? pos - 1 : to;
+  }
+  const tr = state.tr.replaceWith(from, to, image);
+
+  // 段落の途中や末尾では、段落を分けたり端を詰めたりして入るので、入った場所は計算せずに探す
+  let at: number | undefined;
+  tr.doc.descendants((node, nodePos) => {
+    if (node === image) at = nodePos;
+  });
+  if (at === undefined) return tr.setMeta(key, { remove: [id] } satisfies Meta);
+  const start = at;
+  const end = at + image.nodeSize;
+  tr.setSelection(Selection.near(tr.doc.resolve(end), -1));
+  return tr.setMeta(key, {
+    remove: [id, ...others.map((o) => o.id)],
+    add: others.map((o) => ({ id: o.id, pos: o.id.order < id.order ? start : end })),
+  } satisfies Meta);
 }
 
 function placeholder(): HTMLElement {
@@ -38,20 +85,16 @@ export function uploadImages(editor: Editor, files: File[], pos: number, onError
       onError(problem);
       continue;
     }
-    const id = {};
-    const view: EditorView = editor.view;
-    view.dispatch(view.state.tr.setMeta(key, { add: { id, pos } } satisfies Meta));
+    const { id, tr } = startUpload(editor.state, pos);
+    editor.view.dispatch(tr);
     api.uploadImage(file).then(
       ({ url }) => {
         if (editor.isDestroyed) return;
-        const at = placeholderPos(editor.state, id);
-        editor.view.dispatch(editor.state.tr.setMeta(key, { remove: { id } } satisfies Meta));
-        // 目印のあった段落ごと消されていたら、入れない
-        if (at === null) return;
-        editor.chain().insertContentAt(at, { type: "image", attrs: { src: url, alt: "" } }).run();
+        const image = editor.schema.nodes.image!.create({ src: url, alt: "" });
+        editor.view.dispatch(finishUpload(editor.state, id, image));
       },
       (err: unknown) => {
-        if (!editor.isDestroyed) editor.view.dispatch(editor.state.tr.setMeta(key, { remove: { id } } satisfies Meta));
+        if (!editor.isDestroyed) editor.view.dispatch(cancelUpload(editor.state, id));
         onError(`画像をアップロードできませんでした。${errorMessage(err)}`);
       },
     );
@@ -77,11 +120,8 @@ export const ImageUpload = Extension.create<ImageUploadOptions>({
           apply(tr, set) {
             let next = set.map(tr.mapping, tr.doc);
             const meta = tr.getMeta(key) as Meta | undefined;
-            if (meta && "add" in meta) {
-              next = next.add(tr.doc, [Decoration.widget(meta.add.pos, placeholder, { id: meta.add.id })]);
-            } else if (meta && "remove" in meta) {
-              next = next.remove(next.find(undefined, undefined, (spec) => spec.id === meta.remove.id));
-            }
+            if (meta?.remove) next = next.remove(next.find(undefined, undefined, (spec) => meta.remove!.includes(spec.id as Upload)));
+            if (meta?.add) next = next.add(tr.doc, meta.add.map(({ id, pos }) => Decoration.widget(pos, placeholder, { id, side: id.order })));
             return next;
           },
         },
