@@ -587,7 +587,7 @@ export const TOOLS = [
   tool({
     name: "update_page",
     description:
-      "ページの本文とタイトルを保存する。baseVersionId が最新の版と違えば保存せずにエラーを返すので、get_page で読み直してからやり直す。公開中のページでも、公開側は人が公開し直すまで変わらない。" +
+      "ページの本文とタイトルを保存する。baseVersionId が最新の版と違えば保存せずにエラーを返すので、get_page で読み直してからやり直す。公開中のページでも、公開側は公開し直すまで変わらない（「新しい編集を自動で公開する」がオンのページは、wiki.publish の許可があれば自動で公開される。無ければ人が公開するまで変わらない）。" +
       "本文を書く・直すときは、先に get_writing_guide の指針（yomiyasu）を読み、それに沿って日本語を整える。",
     scope: "wiki.write",
     input: z.object({ wiki: wikiKey, pageId, title: savePageInput.shape.title.optional() }).merge(savePageInput.omit({ title: true })),
@@ -1171,7 +1171,7 @@ export const TOOLS = [
   tool({
     name: "accept_edit_request_item",
     description:
-      "編集リクエストの提案を1件採用する（指摘は採用できない。resolve_edit_request_item で解決済みにする）：最新の版の該当行を置き換えて、新しい版を作る（公開中のページでも、公開側は人が公開し直すまで変わらない）。" +
+      "編集リクエストの提案を1件採用する（指摘は採用できない。resolve_edit_request_item で解決済みにする）：最新の版の該当行を置き換えて、新しい版を作る（公開側への出方は update_page と同じ）。" +
       "その箇所があとから書き換えられていると採用できない（edit_request_stale）。編集中の人の下書きとぶつかるときも止まる（draft_conflict）。" +
       "項目の ID は get_edit_request で分かる（読むには wiki.suggest の許可が要る）。",
     scope: "wiki.write",
