@@ -1,14 +1,14 @@
-import { createTagInput, renameTagInput } from "@wiki/shared";
+import { createTagInput, updateTagInput } from "@wiki/shared";
 import { Hono } from "hono";
 import { auditActor } from "../audit/service";
 import type { AppEnv } from "../env";
-import { createTag, deleteTag, detachTag, listTags, pageTagList, renameTag } from "../tags/service";
+import { createTag, deleteTag, detachTag, listTags, pageTagList, renameTag, setTagPublic } from "../tags/service";
 import { parseJson } from "../validation";
 import { attachTagAndEnqueue } from "../workflows/enqueue";
 import { runAfterResponse } from "../workflows/run";
 import { requireWikiAdmin } from "./wikis";
 
-/** /admin/w/{key}/tags：管理用タグの一覧は wiki のメンバーなら誰でも読める。作る・名前を変える・消すのは管理者だけ */
+/** /admin/w/{key}/tags：タグの一覧は wiki のメンバーなら誰でも読める。作る・名前を変える・公開を切り替える・消すのは管理者だけ */
 export const tagRoutes = new Hono<AppEnv>()
   .get("/", async (c) => {
     const { db } = c.get("deps");
@@ -22,10 +22,13 @@ export const tagRoutes = new Hono<AppEnv>()
   })
   .patch("/:id", requireWikiAdmin, async (c) => {
     const { db } = c.get("deps");
-    const { name } = await parseJson(c, renameTagInput);
+    const { name, isPublic } = await parseJson(c, updateTagInput);
     const wikiId = c.get("wiki").id;
     const id = c.req.param("id");
-    await db.transaction((tx) => renameTag(tx, wikiId, id, name, auditActor(c)));
+    await db.transaction(async (tx) => {
+      if (name !== undefined) await renameTag(tx, wikiId, id, name, auditActor(c));
+      if (isPublic !== undefined) await setTagPublic(tx, wikiId, id, isPublic, auditActor(c));
+    });
     return c.json((await listTags(db, wikiId)).find((t) => t.id === id));
   })
   .delete("/:id", requireWikiAdmin, async (c) => {

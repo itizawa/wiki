@@ -1,0 +1,36 @@
+---
+import NavDrawer from "../../../components/NavDrawer.astro";
+import PostList from "../../../components/PostList.astro";
+import TreeNav from "../../../components/TreeNav";
+import Base from "../../../layouts/Base.astro";
+import { allWikis, fullNav, siteData } from "../../../lib/manifest";
+import { TAGS_PATH, type SiteTag } from "../../../lib/tags";
+import page from "../../../styles/page.module.css";
+
+export async function getStaticPaths() {
+  const wikis = await Promise.all((await allWikis()).map(async (w) => ({ key: w.key, tags: (await siteData(w.key)).tags })));
+  return wikis.flatMap((w) => w.tags.map((tag) => ({ params: { wiki: w.key, tag: tag.id }, props: { tag } })));
+}
+
+const { tag } = Astro.props as { tag: SiteTag };
+const { wiki } = Astro.params;
+const { wiki: manifest, primaryTree } = await siteData(wiki);
+const items = primaryTree ? await fullNav(manifest.key, primaryTree) : [];
+const title = `タグ「${tag.name}」の記事`;
+---
+
+<Base wiki={wiki} title={title} canonical={tag.path} nav="/">
+  <div class={page.withNav}>
+    <main>
+      <nav class={page.breadcrumbs}>
+        <a href={TAGS_PATH}>タグ</a>
+      </nav>
+      <h1>{title}</h1>
+      <p class={page.muted}>{tag.pages.length} 件</p>
+      <PostList pages={tag.pages} />
+    </main>
+    <NavDrawer tags list={items.length > 0}>
+      {items.length > 0 && <TreeNav client:idle items={items} />}
+    </NavDrawer>
+  </div>
+</Base>

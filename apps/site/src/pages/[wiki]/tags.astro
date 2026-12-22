@@ -1,0 +1,39 @@
+---
+import NavDrawer from "../../components/NavDrawer.astro";
+import TreeNav from "../../components/TreeNav";
+import Base from "../../layouts/Base.astro";
+import { allWikis, fullNav, siteData } from "../../lib/manifest";
+import { TAGS_PATH } from "../../lib/tags";
+import page from "../../styles/page.module.css";
+
+// 公開するタグの付いた記事が1つも無い wiki には、このページを作らない（404 になる）
+export async function getStaticPaths() {
+  const wikis = await Promise.all((await allWikis()).map(async (w) => ({ key: w.key, tags: (await siteData(w.key)).tags })));
+  return wikis.filter((w) => w.tags.length > 0).map((w) => ({ params: { wiki: w.key } }));
+}
+
+const { wiki } = Astro.params;
+const { wiki: manifest, primaryTree, tags } = await siteData(wiki);
+const items = primaryTree ? await fullNav(manifest.key, primaryTree) : [];
+---
+
+<Base wiki={wiki} title="タグ" canonical={TAGS_PATH} nav="/">
+  <div class={page.withNav}>
+    <main>
+      <h1>タグ</h1>
+      <ul class={page.tagList} data-tag-list>
+        {tags.map((t) => (
+          <li>
+            <a href={t.path}>
+              <span>{t.name}</span>
+              <span class={page.tagCount}>{t.pages.length} 件</span>
+            </a>
+          </li>
+        ))}
+      </ul>
+    </main>
+    <NavDrawer current="tags" tags list={items.length > 0}>
+      {items.length > 0 && <TreeNav client:idle items={items} />}
+    </NavDrawer>
+  </div>
+</Base>

@@ -77,6 +77,9 @@ export type ScheduledAction = {
 // 公開ビルド用マニフェスト（/export/public）
 // ---------------------------------------------------------------------------
 
+/** 公開サイトに出すタグ（「公開する」にしたものだけ） */
+export type ManifestTag = { id: string; name: string };
+
 export type ManifestPage = {
   id: string;
   path: string;
@@ -90,9 +93,14 @@ export type ManifestPage = {
   /** 公開版の作成日時（改訂日） */
   revisedAt: string;
   monetization: Record<string, unknown> | null;
+  /**
+   * 付いているタグのうち、「公開する」にしたもの（名前順）。公開しないタグは、名前も ID も入れない。
+   * 古い API のマニフェストには無い。無ければ空とみなす
+   */
+  tags?: ManifestTag[];
 };
 
-/** 限定公開ページ。id は出さない（URLを知る人だけが到達できるようにする）。 */
+/** 限定公開ページ。id は出さない（URLを知る人だけが到達できるようにする）。タグも入れない。 */
 export type ManifestUnlistedPage = {
   key: string;
   path: string;

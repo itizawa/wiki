@@ -4,6 +4,7 @@ import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { excerpt, type LinkHoverPreview, type RenderOptions } from "./markdown";
 import { initialNavItems, type NavData, type NavItem } from "./nav";
+import { siteTags, type SiteTag } from "./tags";
 import { ancestors, navItems } from "./tree";
 
 let cached: Promise<PublicManifest> | undefined;
@@ -33,6 +34,8 @@ export type SiteData = {
   /** 公開ページの id → 正規パス（本文中の内部リンクの解決に使う） */
   publicPaths: Map<string, string>;
   primaryTree: ManifestTree | undefined;
+  /** 公開サイトに出すタグ（公開中の記事に付いているものだけ。名前順）。無ければ、タグのページもメニューの項目も出さない */
+  tags: SiteTag[];
   /** 外部の URL → OGP（API が保存した値）。URL だけの段落をカードにする。古いマニフェストには無い */
   linkPreviews: NonNullable<WikiManifest["linkPreviews"]>;
   /** 公開ページの id → 内部リンクのホバーのプレビュー（タイトル・アイコン・抜粋）。公開されていないページは undefined */
@@ -74,6 +77,7 @@ async function loadSiteData(wikiKey: string): Promise<SiteData> {
     previewOf,
     publicPaths: new Map(wiki.pages.map((p) => [p.id, p.path])),
     linkPreviews: wiki.linkPreviews ?? {},
+    tags: siteTags(wiki.pages),
     primaryTree: wiki.trees.find((t) => t.isPrimary) ?? wiki.trees[0],
   };
 }

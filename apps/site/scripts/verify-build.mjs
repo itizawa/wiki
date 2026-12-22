@@ -1,6 +1,7 @@
 // サンプルマニフェストでのビルド結果を検査する（CI用）。
 // - 限定公開ページが検索・サイトマップ・RSS・ナビに漏れていないこと
 // - ある wiki の内容（非公開・限定公開を含む）が、別の wiki の出力に混ざっていないこと
+// - タグが、公開ページとタグのページにだけ入り、限定公開のページ・検索の索引・別の wiki に入っていないこと
 // - Google のタグ（Analytics・サーチコンソール）が、設定した wiki の公開ページにだけ入り、限定公開のページに入っていないこと
 // - AdSense のタグと ads.txt が、設定した wiki の公開ページにだけ入り、限定公開のページと 404 に入っていないこと
 // - CSP の script-src（csp-script-src.txt）のハッシュが、ページのスクリプトと食い違っていないこと
@@ -139,6 +140,44 @@ check(
 const withSidebar = Object.entries(noDrawer).filter(([, html]) => html.includes("data-sidebar-close ") || html.includes("サイドバーを閉じる") || html.includes("wiki:sidebar"));
 check(withSidebar.length === 0, `404 and unlisted pages have no sidebar script or button${withSidebar.length ? ` (${withSidebar.map(([k]) => k).join(", ")})` : ""}`);
 
+// ---- 公開するタグ：記事のリンク、タグの一覧（/tags）、タグ別の一覧（/tags/{id}）
+const [guideTag, designTag] = ["7a900000-0000-4000-8000-000000000001", "7a900000-0000-4000-8000-000000000002"];
+const tagWords = ["使い方のタグ", "設計のタグ", guideTag, designTag];
+const tagHrefs = (html) => [...html.matchAll(/href="(\/tags[^"]*)"/g)].map((m) => m[1]);
+const articleTags = (html) => /<ul[^>]*data-article-tags[^>]*>([\s\S]*?)<\/ul>/.exec(html)?.[1];
+check(
+  tagHrefs(articleTags(noIconPage) ?? "").join() === `/tags/${guideTag},/tags/${designTag}` && noIconPage.includes("設計のタグ") && !iconPage.includes("設計のタグ"),
+  "an article links to each of its public tags",
+);
+check((await readdir(join(dist, "wiki/tags"))).sort().join() === [`${guideTag}.html`, `${designTag}.html`].join(), "a page is generated per tag, by id, for the tags of public pages only");
+const tagsIndex = await read("wiki/tags.html");
+check(
+  /使い方のタグ<\/span>\s*<span[^>]*>\s*2 件/.test(tagsIndex) && /設計のタグ<\/span>\s*<span[^>]*>\s*1 件/.test(tagsIndex) && !tagsIndex.includes("ひみつのタグ"),
+  "/tags lists the tags with the number of public pages (unlisted pages are not counted)",
+);
+const mainOf = (html) => /<main[^>]*>([\s\S]*?)<\/main>/.exec(html)?.[1] ?? "";
+const guidePage = await read(`wiki/tags/${guideTag}.html`);
+const pageLinks = (html) => [...mainOf(html).matchAll(/href="(\/p\/[^"]+)"/g)].map((m) => m[1]).join();
+check(pageLinks(guidePage) === "/p/aaaaaaaaa1,/p/aaaaaaaaa2" && pageLinks(await read(`wiki/tags/${designTag}.html`)) === "/p/aaaaaaaaa2", "a tag page lists its pages in the order of the manifest (same as the new posts)");
+check(
+  guidePage.includes(`rel="canonical" href="http://wiki.localhost:4321/tags/${guideTag}"`) && guidePage.includes("<title>タグ「使い方のタグ」の記事 | サンプル wiki</title>") && tagsIndex.includes('rel="canonical" href="http://wiki.localhost:4321/tags"') && tagsIndex.includes("<title>タグ | サンプル wiki</title>"),
+  "the tag pages have a canonical and a title",
+);
+const tagLocs = [...(await read("wiki/sitemap.xml")).matchAll(/<loc>([^<]*\/tags[^<]*)<\/loc>/g)].map((m) => m[1]);
+check(tagLocs.join() === ["", `/${guideTag}`, `/${designTag}`].map((p) => `http://wiki.localhost:4321/tags${p}`).join(), "the sitemap has the tag pages");
+check(
+  [iconPage, topPage, searchPage, tagsIndex, guidePage].every((html) => /<nav[^>]*aria-label="サイト全体"[^>]*>[\s\S]*?href="\/tags"[\s\S]*?<\/nav>/.test(html)) && /href="\/tags" aria-current="page"/.test(tagsIndex),
+  "the sidebar has タグ on every page with the sidebar, and marks it as current on /tags",
+);
+// 限定公開のページ：サンプルのマニフェストには、わざとタグを書いてある（API は入れない）。それでも出さない
+check(!articleTags(unlisted) && tagHrefs(unlisted).length === 0, "an unlisted page shows no tags");
+const secretTag = leaks(await readAll("."), ["ひみつのタグ", "7a900000-0000-4000-8000-000000000009"]);
+check(secretTag.length === 0, `a tag that is only on an unlisted page appears nowhere${secretTag.length ? ` (${secretTag.join(", ")})` : ""}`);
+check(fragmentTexts.every((t) => ![...tagWords, "/tags", "ひみつのタグ"].some((w) => t.includes(w))), "the search index holds no tag page and no tag name");
+// タグの無い wiki（サンプルの notes。古い API のマニフェストと同じく tags の項目そのものが無い）
+const tagsInNotes = leaks(await readAll("notes"), ["/tags", "data-article-tags", ...tagWords]);
+check(!(await exists("notes/tags.html")) && !(await exists("notes/tags")) && tagsInNotes.length === 0, `a wiki without public tags has no tag pages, links or menu item${tagsInNotes.length ? ` (${tagsInNotes.join(", ")})` : ""}`);
+
 const publicHtml = [await read("wiki/index.html"), await read("wiki/p/aaaaaaaaa1.html"), await read("wiki/sitemap.xml"), await read("wiki/feed.xml")];
 check(publicHtml.every((h) => !h.includes(key)), "unlisted key does not appear in public pages, sitemap or RSS");
 // 親子：限定公開・非公開のページは、公開ページの親としてもツリーやパンくずに出さない
@@ -240,7 +279,7 @@ const sharedPaths = [
 ];
 const sharedFiles = await Promise.all(sharedPaths.map(async (path) => ({ path: path.slice(dist.length), text: await readFile(path, "utf8") })));
 const perWikiWords = [
-  ...["aaaaaaaaa1", "aaaaaaaaa2", "ggggggggg1", key, "ひみつのあいことば", "設計メモ", "サンプル wiki", "限定公開のメモ", "G-SAMPLE1234", "sampleVerification_0123-abc", "1234567890123456"],
+  ...["aaaaaaaaa1", "aaaaaaaaa2", "ggggggggg1", key, "ひみつのあいことば", "設計メモ", "サンプル wiki", "限定公開のメモ", "使い方のタグ", "ひみつのタグ", "G-SAMPLE1234", "sampleVerification_0123-abc", "1234567890123456"],
   ...["bbbbbbbbb1", "hhhhhhhhh1", "N0tesUnl1stedKeyAbCdEf", "のーとのあいことば", "のーとのひみつ", "ノートの限定公開", "開発ノート", "#00716b", "notes0logo0sample0000000"],
 ];
 const inShared = leaks(sharedFiles, perWikiWords);

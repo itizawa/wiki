@@ -1,0 +1,28 @@
+---
+import type { ManifestPage } from "@wiki/shared";
+import { excerpt } from "../lib/markdown";
+import page from "../styles/page.module.css";
+
+interface Props {
+  /** 出す記事。渡した順に並べる */
+  pages: readonly ManifestPage[];
+}
+
+const { pages } = Astro.props;
+const fmt = new Intl.DateTimeFormat("ja-JP", { timeZone: "Asia/Tokyo", dateStyle: "medium" });
+
+/** 記事の一覧（タイトル・公開日・抜粋）。トップの新着一覧と、タグ別の一覧で使う。 */
+---
+
+<ul class={page.postList}>
+  {pages.map((p) => (
+    <li>
+      <h2>
+        <a href={p.path}>{p.title}</a>
+      </h2>
+      <p>
+        <time datetime={p.firstPublishedAt}>{fmt.format(new Date(p.firstPublishedAt))}</time> ・ {excerpt(p.bodyMd)}
+      </p>
+    </li>
+  ))}
+</ul>

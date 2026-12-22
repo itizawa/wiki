@@ -70,6 +70,7 @@ export const AUDIT_ACTIONS = {
   sns_test_post: "settings",
   tag_create: "settings",
   tag_rename: "settings",
+  tag_visibility: "settings",
   tag_delete: "settings",
   routine_create: "settings",
   routine_update: "settings",
@@ -177,12 +178,14 @@ export type AuditDetailMap = {
   /** 管理画面からテスト投稿をした（文面は残さない） */
   sns_test_post: { provider: SnsProvider; username: string; postId: string };
 
-  /** 管理用タグを作った・名前を変えた・消した。消したときの pages は、外れたページの数 */
+  /** タグを作った・名前を変えた・消した。消したときの pages は、外れたページの数 */
   /** ワークフローの実行が、失敗で確定した（再試行の上限・再試行できない失敗）。対象はページ。理由は500文字まで。トークンと相手の応答の本文は入れない */
   workflow_run_fail: { runId: string; blockId: string | null; actionType: string; error: string };
 
   tag_create: Record<string, never>;
   tag_rename: { from: string; to: string };
+  /** 公開サイトに出すかの切り替え（切り替えたあとの値） */
+  tag_visibility: { isPublic: boolean };
   tag_delete: { pages: number; blocks?: number };
   /** ワークフローの作成・名前の変更・削除。対象名はワークフローの名前。消したときは、いっしょに消えたブロックと実行の履歴の数を残す */
   workflow_create: Record<string, never>;
@@ -412,6 +415,8 @@ export function describeAudit(entry: AuditLogEntry): AuditSentence {
       return [{ text: "タグ " }, ...quoted(t), { text: " を作成しました" }];
     case "tag_rename":
       return [{ text: "タグの名前を変更しました（" }, ...named(entry.detail.from), { text: ` → ${entry.detail.to}）` }];
+    case "tag_visibility":
+      return [{ text: "タグ " }, ...quoted(t), { text: entry.detail.isPublic ? " を公開サイトに出すようにしました" : " を公開サイトに出さないようにしました" }];
     case "tag_delete":
       return [
         { text: "タグ " },

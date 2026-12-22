@@ -85,7 +85,8 @@
           "bodyMd": "# ようこそ\n\nこのwikiの使い方です。[設計メモ](/p/aaaaaaaaa2-old-slug) と [非公開のページ](/p/zzzzzzzzz9) を参照。\n\n- 検索はページ上部から\n- RSSもあります\n\n@rating\n\n別の wiki の [ノートの記事](/p/bbbbbbbbb1) と、URL で書いた [ノートの記事](http://notes.localhost:4321/p/bbbbbbbbb1)。",
           "firstPublishedAt": "2026-10-01T00:00:00.000Z",
           "revisedAt": "2026-10-05T00:00:00.000Z",
-          "monetization": null
+          "monetization": null,
+          "tags": [{ "id": "7a900000-0000-4000-8000-000000000001", "name": "使い方のタグ" }]
         },
         {
           "id": "aaaaaaaaa2",
@@ -98,7 +99,8 @@
           "revisedAt": "2026-10-08T00:00:00.000Z",
           "monetization": {
             "affiliate": true
-          }
+          },
+          "tags": [{ "id": "7a900000-0000-4000-8000-000000000001", "name": "使い方のタグ" }, { "id": "7a900000-0000-4000-8000-000000000002", "name": "設計のタグ" }]
         }
       ],
       "unlisted": [
@@ -109,7 +111,8 @@
           "icon": "🔒",
           "cover": "/covers/ocean.svg",
           "bodyMd": "URLを知っている人だけが読めます。秘密のキーワード：ひみつのあいことば",
-          "revisedAt": "2026-10-07T00:00:00.000Z"
+          "revisedAt": "2026-10-07T00:00:00.000Z",
+          "tags": [{ "id": "7a900000-0000-4000-8000-000000000009", "name": "ひみつのタグ" }]
         }
       ],
       "trees": [

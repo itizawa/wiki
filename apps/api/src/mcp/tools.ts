@@ -196,11 +196,21 @@ async function memberWiki(db: Db, agent: AgentContext, key: string) {
 /** その wiki のタグを名前で探す。無い名前は断る（MCP からタグは作らない） */
 async function findTagByName(db: Db, wikiId: string, name: string) {
   const [tag] = await db
-    .select({ id: wikiTags.id })
+    .select({ id: wikiTags.id, isPublic: wikiTags.isPublic })
     .from(wikiTags)
     .where(and(eq(wikiTags.wikiId, wikiId), eq(wikiTags.name, name.trim())));
   if (!tag) throw notFound(`tag ${name} (list_tags で名前を確かめる。タグは管理画面で作る)`);
   return tag;
+}
+
+/**
+ * 公開サイトに出るタグの付け外しは、公開中のページなら公開サイトに出る。公開する許可が無いアプリには、公開側を変えさせない（カバーと同じ）。
+ * 公開しないタグと、公開していないページは、この許可が無くても付け外しできる
+ */
+function assertCanTag(agent: AgentContext, page: { visibility: string; publishedVersionId: string | null }, tag: { isPublic: boolean }): void {
+  if (tag.isPublic && page.visibility === "public" && page.publishedVersionId !== null && !agent.scopes.includes("wiki.publish")) {
+    throw new HttpError(403, "insufficient_scope", "this page is published and the tag is shown on the public site; changing it needs wiki.publish");
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -954,7 +964,8 @@ export const TOOLS = [
     name: "add_tag",
     description:
       "ページにタグを付ける。タグは list_tags にある名前で、無い名前は断る（ここからタグは作れない）。すでに付いていれば何もせず成功を返す。" +
-      "そのタグが付いたときに動くワークフローがあれば、その実行を積んで動かす（管理画面から付けたときと同じ）。同じページ・同じブロックの実行が1時間に5回を超えると、積まずに失敗として記録する。",
+      "そのタグが付いたときに動くワークフローがあれば、その実行を積んで動かす（管理画面から付けたときと同じ）。同じページ・同じブロックの実行が1時間に5回を超えると、積まずに失敗として記録する。" +
+      "公開サイトに出すタグを公開中のページに付けるには、公開の許可（wiki.publish）が要る。",
     scope: "wiki.write",
     input: z.object({ wiki: wikiKey, pageId, tag: z.string().min(1).max(100) }),
     inputSchema: schema({ ...WIKI_PROP, pageId: str("ページの ID"), tag: str("タグの名前（list_tags で分かる）") }, ["wiki", "pageId", "tag"]),
@@ -962,6 +973,7 @@ export const TOOLS = [
       const wiki = await memberWiki(db, agent, input.wiki);
       const page = await visiblePage(db, agent, wiki.id, input.pageId);
       const tag = await findTagByName(db, wiki.id, input.tag);
+      assertCanTag(agent, page, tag);
       const runIds = await db.transaction((tx) => attachTagAndEnqueue(tx, wiki.id, page.id, tag.id, agentActor(agent)));
       // 積んだ実行は、応答を待たせずに裏で動かす（管理画面から付けたときと同じ）
       runAfterResponse(db, { config, routineFetch, defer }, runIds);
@@ -970,7 +982,7 @@ export const TOOLS = [
   }),
   tool({
     name: "remove_tag",
-    description: "ページからタグを外す。付いていなければ何もせず成功を返す。外してもワークフローの実行は積まない。",
+    description: "ページからタグを外す。付いていなければ何もせず成功を返す。外してもワークフローの実行は積まない。公開サイトに出すタグを公開中のページから外すには、公開の許可（wiki.publish）が要る。",
     scope: "wiki.write",
     input: z.object({ wiki: wikiKey, pageId, tag: z.string().min(1).max(100) }),
     inputSchema: schema({ ...WIKI_PROP, pageId: str("ページの ID"), tag: str("タグの名前（list_tags で分かる）") }, ["wiki", "pageId", "tag"]),
@@ -978,6 +990,7 @@ export const TOOLS = [
       const wiki = await memberWiki(db, agent, input.wiki);
       const page = await visiblePage(db, agent, wiki.id, input.pageId);
       const tag = await findTagByName(db, wiki.id, input.tag);
+      assertCanTag(agent, page, tag);
       await db.transaction((tx) => detachTag(tx, wiki.id, page.id, tag.id, agentActor(agent)));
       return { id: page.id, tags: (await pageTagList(db, page.id)).tags.map((t) => t.name) };
     },

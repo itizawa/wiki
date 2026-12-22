@@ -263,7 +263,7 @@ describe("tags: MCP get_page and the public export", () => {
     expect(JSON.parse(result.content[0].text).tags).toEqual(["あ", "い"]);
   });
 
-  it("does not put tags in the public export", async () => {
+  it("does not put tags in the public export unless they are made public (public-tags.test.ts)", async () => {
     ctx = await setup();
     const page = await newPage("a");
     await ctx.call("PUT", `${W}/pages/${page}/tags/${await newTag("秘密のタグ")}`);

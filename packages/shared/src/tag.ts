@@ -1,8 +1,8 @@
 import { z } from "zod";
 
 /**
- * 管理用タグ：ページに付ける、管理のためのラベル。公開サイトには出さない。
- * wiki ごとに管理者が作り、ページへの付け外しは編集者以上ができる。
+ * タグ：ページに付けるラベル。wiki ごとに管理者が作り、ページへの付け外しは編集者以上ができる。
+ * 公開サイトに出るのは、管理者が「公開する」にしたタグだけ（既定は公開しない）。公開しないタグは、管理のためだけに使う。
  */
 
 export const TAG_NAME_MAX = 40;
@@ -16,11 +16,20 @@ export type CreateTagInput = z.infer<typeof createTagInput>;
 export const renameTagInput = z.object({ name: tagNameSchema });
 export type RenameTagInput = z.infer<typeof renameTagInput>;
 
+/** `PATCH /admin/w/{key}/tags/{id}`：名前の変更と、「公開する」の切り替え。渡したものだけを変える */
+export const updateTagInput = z
+  .object({ name: tagNameSchema.optional(), isPublic: z.boolean().optional() })
+  .refine((v) => v.name !== undefined || v.isPublic !== undefined, "変える項目を1つ以上指定してください");
+export type UpdateTagInput = z.infer<typeof updateTagInput>;
+
 /** ページに付いているタグ */
 export type PageTag = { id: string; name: string };
 
-/** wiki のタグ一覧の1件。pageCount は、付いているページの数（ゴミ箱のページは数えない） */
-export type WikiTag = PageTag & { pageCount: number; createdAt: string };
+/**
+ * wiki のタグ一覧の1件。pageCount は、付いているページの数（ゴミ箱のページは数えない）。
+ * publicPageCount は、そのうち公開中のページの数（限定公開は数えない）。isPublic なら、このページに公開サイトでタグが出る
+ */
+export type WikiTag = PageTag & { isPublic: boolean; pageCount: number; publicPageCount: number; createdAt: string };
 
 /** `GET /admin/w/{key}/tags` */
 export type TagList = { tags: WikiTag[] };
