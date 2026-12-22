@@ -77,6 +77,7 @@ import type {
   WikiSummary,
 } from "@wiki/shared";
 import { AUDIO_LIMIT_LABEL, IMAGE_LIMIT_LABEL, PAGE_TITLE_MAX } from "@wiki/shared";
+import { shrinkImage } from "./shrinkImage";
 
 export class ApiError extends Error {
   constructor(
@@ -245,7 +246,8 @@ export const api = {
    * 画像をアップロードし、本文に書くパス（`/images/{name}`）を返す。中身はそのまま送る。
    * wiki の外の画面（wiki の管理）から使うときは、どの wiki の経路で送るかを key で渡す
    */
-  uploadImage: (file: Blob, key: string = wikiKey) => upload(`/admin/w/${encodeURIComponent(key)}/images`, file),
+  /** 大きな写真やスクリーンショットは、縮めてから送る。送り先は、縮めているあいだに wiki を移っても変わらないよう先に決める */
+  uploadImage: async (file: Blob, key: string = wikiKey) => upload(`/admin/w/${encodeURIComponent(key)}/images`, await shrinkImage(file)),
   /** ページに添付した音声の一覧（古い順） */
   listPageAudio: (pageId: string) => request<{ audio: PageAudio[] }>("GET", w(`/pages/${pageId}/audio`)),
   /** 音声を添付する。中身はそのまま送る（形式は API が中身で判定する）。durationMs：ブラウザが測れた長さ */

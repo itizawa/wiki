@@ -26,6 +26,16 @@ describe("renderMarkdown", () => {
     expect(html).not.toContain("javascript:");
   });
 
+  it("reserves space for images whose name has the size, and defers all but the first", () => {
+    const sized = "/images/0123456789abcdefghijklmn-1600x900.webp";
+    const html = renderMarkdown(`![a](${sized})\n\n![b](${sized})`, { publicPaths });
+    expect(html).toContain(`<img src="${sized}" alt="a" width="1600" height="900" decoding="async">`);
+    expect(html).toContain(`<img src="${sized}" alt="b" width="1600" height="900" loading="lazy" decoding="async">`);
+    // 大きさが分からない画像（前からある画像・外の画像）は、遅らせると本文がずれるので先に読む
+    const unsized = "/images/0123456789abcdefghijklmn.png";
+    expect(renderMarkdown(`![a](${sized}) ![c](${unsized})`, { publicPaths })).toContain(`<img src="${unsized}" alt="c" decoding="async">`);
+  });
+
   it("does not let images, inline HTML or link titles carry script", () => {
     const md = [
       '![x](javascript:alert(1))',

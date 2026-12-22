@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { imageNameFromPath, imageTypeOfName, newImageName, sniffImageType } from "./images";
+import { imageNameFromPath, imageSizeFromPath, imageTypeOfName, newImageName, readImageSize, sniffImageType } from "./images";
 
 const bytes = (...b: number[]) => new Uint8Array([...b, 0, 0, 0, 0, 0, 0, 0, 0]);
 
@@ -21,5 +21,46 @@ describe("images", () => {
     expect(imageTypeOfName(name)).toBe("image/jpeg");
     expect(imageNameFromPath("/images/../secret.png")).toBeNull();
     expect(imageNameFromPath(`/images/${name.replace(".jpg", ".svg")}`)).toBeNull();
+  });
+
+  it("puts the size in the name, and reads it back from the path", () => {
+    const name = newImageName("image/webp", { width: 1600, height: 900 });
+    expect(name).toMatch(/^[0-9a-z]{24}-1600x900\.webp$/);
+    expect(imageNameFromPath(`/images/${name}`)).toBe(name);
+    expect(imageTypeOfName(name)).toBe("image/webp");
+    expect(imageSizeFromPath(`/images/${name}`)).toEqual({ width: 1600, height: 900 });
+    // 大きさの無い名前（前からある画像）と、置き場所の外のパス
+    expect(imageSizeFromPath(`/images/${newImageName("image/png")}`)).toBeNull();
+    expect(imageSizeFromPath("https://example.com/a-10x10.png")).toBeNull();
+  });
+
+  it("reads the size from the header", () => {
+    const of = (length: number, set: (v: DataView) => void, ...head: (string | number[])[]) => {
+      const b = new Uint8Array(length);
+      b.set(head.flatMap((h) => (typeof h === "string" ? [...new TextEncoder().encode(h)] : h)));
+      set(new DataView(b.buffer));
+      return b;
+    };
+    const png = of(24, (v) => (v.setUint32(16, 640), v.setUint32(20, 480)), [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    expect(readImageSize(png)).toEqual({ width: 640, height: 480 });
+    expect(readImageSize(of(10, (v) => (v.setUint16(6, 320, true), v.setUint16(8, 200, true)), "GIF89a"))).toEqual({ width: 320, height: 200 });
+    const webp = (kind: string, set: (v: DataView) => void) => of(32, set, "RIFF", [0, 0, 0, 0], "WEBP", kind);
+    expect(readImageSize(webp("VP8 ", (v) => (v.setUint16(26, 800, true), v.setUint16(28, 600, true))))).toEqual({ width: 800, height: 600 });
+    expect(readImageSize(webp("VP8L", (v) => v.setUint32(21, (800 - 1) | ((600 - 1) << 14), true)))).toEqual({ width: 800, height: 600 });
+    const extended = (flags: number) => webp("VP8X", (v) => (v.setUint8(20, flags), v.setUint16(24, 799, true), v.setUint16(27, 599, true)));
+    expect(readImageSize(extended(0))).toEqual({ width: 800, height: 600 });
+    // 向きの情報（Exif）があると、縦横が入れ替わることがある
+    expect(readImageSize(extended(0x08))).toBeNull();
+
+    const sof = [0xff, 0xc2, 0, 17, 8, 0x02, 0x58, 0x03, 0x20];
+    expect(readImageSize(bytes(0xff, 0xd8, 0xff, 0xe0, 0, 4, 1, 1, ...sof))).toEqual({ width: 800, height: 600 });
+    expect(readImageSize(bytes(0xff, 0xd8, 0xff, 0xe1, 0, 8, 0x45, 0x78, 0x69, 0x66, 0, 0, ...sof))).toBeNull();
+  });
+
+  it("gives up on truncated files and zero sizes", () => {
+    expect(readImageSize(new Uint8Array([0xff, 0xd8, 0xff, 0xe0]))).toBeNull();
+    expect(readImageSize(new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0]))).toBeNull();
+    expect(readImageSize(new TextEncoder().encode("GIF89a\0\0\0\0"))).toBeNull();
+    expect(readImageSize(new TextEncoder().encode("<svg/>"))).toBeNull();
   });
 });

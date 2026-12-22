@@ -1,4 +1,4 @@
-import { IMAGE_MAX_BYTES, imageNameFromPath, newImageName, sniffImageType } from "@wiki/shared";
+import { IMAGE_MAX_BYTES, imageNameFromPath, newImageName, readImageSize, sniffImageType } from "@wiki/shared";
 import { Hono } from "hono";
 import type { AppEnv } from "../env";
 import { HttpError, notFound } from "../errors";
@@ -20,7 +20,7 @@ export const imageUploadRoutes = new Hono<AppEnv>().post("/", async (c) => {
   const body = await readBodyUpTo(c.req.raw, IMAGE_MAX_BYTES, tooLarge);
   const type = sniffImageType(body);
   if (!type) throw new HttpError(415, "unsupported_image_type", "only PNG, JPEG, WebP and GIF images are accepted");
-  const name = newImageName(type);
+  const name = newImageName(type, readImageSize(body));
   await store.put(name, body, type);
   return c.json({ url: `/images/${name}` }, 201);
 });

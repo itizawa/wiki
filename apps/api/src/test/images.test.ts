@@ -29,6 +29,17 @@ describe("images", () => {
     expect(new Uint8Array(await served.arrayBuffer())).toEqual(PNG);
   });
 
+  it("puts the size in the name when the header has one, and serves it by that name", async () => {
+    ctx = await setup();
+    const png = new Uint8Array(24);
+    png.set(PNG.subarray(0, 8));
+    new DataView(png.buffer).setUint32(16, 640);
+    new DataView(png.buffer).setUint32(20, 480);
+    const res = await ctx.call("POST", `${W}/images`, png);
+    expect(res.body.url).toMatch(/^\/images\/[0-9a-z]{24}-640x480\.png$/);
+    expect((await ctx.app.request(res.body.url)).status).toBe(200);
+  });
+
   it("decides the type from the content and refuses anything but PNG, JPEG, WebP and GIF", async () => {
     ctx = await setup();
     const svg = new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>');
