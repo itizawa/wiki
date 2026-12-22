@@ -431,6 +431,8 @@ export async function restorePage(
     members.filter((m) => m.firstPublishedAt).map((m) => m.id),
     { oauthGrantId: opts.oauthGrantId },
   );
+  // ゴミ箱にあるあいだ数えていなかった下書きが、また版にできるようになる
+  markCronWork("drafts");
   await writeAudit(tx, {
     wikiId,
     actor: opts.actor,

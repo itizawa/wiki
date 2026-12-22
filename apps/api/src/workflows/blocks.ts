@@ -240,7 +240,7 @@ const auditDetail = (input: WorkflowBlockInput) => {
   return { actions: input.actions.length, ...(instructions.length > 0 && { instructions }) };
 };
 
-/** 時刻で起動するブロックを保存したら、次の起動の時刻を Cron の印（`workflow`）に知らせる（印の無いまま、1時間に1回の確認まで待たせない） */
+/** 時刻で起動するブロックを保存したら、次の起動の時刻を Cron の印（`workflow`）に知らせる（印の無いまま、6時間に1回の確認まで待たせない） */
 function markScheduleDue(trigger: WorkflowTriggerInput): void {
   if (trigger.type !== "schedule") return;
   const at = nextSlot(trigger, new Date());

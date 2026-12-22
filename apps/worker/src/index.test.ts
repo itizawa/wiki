@@ -58,12 +58,12 @@ describe("scheduled", () => {
     expect(calls.map((c) => c.url)).toEqual(["https://api.test/internal/tick"]);
   });
 
-  it("passes the scheduled time on, so that only the run at minute 0 looks at the DB without a mark", async () => {
+  it("passes the scheduled time on, so that only the run every 6 hours looks at the DB without a mark", async () => {
     const CRON_MARKS = { get: async () => null, put: async () => undefined, delete: async () => undefined };
     const { impl, calls } = fakeFetch(tickResponses);
-    await handleScheduled("*/5 * * * *", { ...env, CRON_MARKS }, impl, new Date("2099-01-01T03:05:00Z"));
+    await handleScheduled("*/5 * * * *", { ...env, CRON_MARKS }, impl, new Date("2099-01-01T05:00:00Z"));
     expect(calls).toEqual([]);
-    await handleScheduled("*/5 * * * *", { ...env, CRON_MARKS }, impl, new Date("2099-01-01T04:00:00Z"));
+    await handleScheduled("*/5 * * * *", { ...env, CRON_MARKS }, impl, new Date("2099-01-01T06:00:00Z"));
     expect(calls.map((c) => c.url)).toEqual(["https://api.test/internal/tick"]);
   });
 
@@ -73,7 +73,7 @@ describe("scheduled", () => {
     expect(calls.map((c) => c.url)).toEqual([PRUNE_URL, COSTS_URL]);
   });
 
-  it("binds the same KV namespace as the API (a binding on the worker alone would delay the work by up to an hour)", () => {
+  it("binds the same KV namespace as the API (a binding on the worker alone would delay the work by up to 6 hours)", () => {
     // コメントになっている行は数えない。どちらにも無いか、どちらにも同じ id で在る
     const binding = (path: string) => {
       const toml = readFileSync(here(path), "utf8");
