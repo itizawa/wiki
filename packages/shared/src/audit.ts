@@ -88,6 +88,7 @@ export const AUDIT_ACTIONS = {
   wiki_create: "wiki",
   wiki_archive: "wiki",
   wiki_unarchive: "wiki",
+  wiki_export: "wiki",
 } as const satisfies Record<string, AuditCategory>;
 export type AuditAction = keyof typeof AUDIT_ACTIONS;
 
@@ -208,6 +209,8 @@ export type AuditDetailMap = {
   wiki_create: { key: string };
   wiki_archive: { key: string };
   wiki_unarchive: { key: string };
+  /** wiki 全体の書き出しを始めた。続きを取るたびには残さない */
+  wiki_export: Record<string, never>;
 };
 
 /** 一覧の1件。名前・メールアドレス・対象のタイトルは、その時点の値。 */
@@ -472,6 +475,8 @@ export function describeAudit(entry: AuditLogEntry): AuditSentence {
       return [{ text: "wiki " }, ...quoted(t), { text: `をアーカイブしました（${entry.detail.key}）` }];
     case "wiki_unarchive":
       return [{ text: "wiki " }, ...quoted(t), { text: `をアーカイブから戻しました（${entry.detail.key}）` }];
+    case "wiki_export":
+      return [{ text: "wiki " }, ...quoted(t), { text: " のエクスポートを始めました" }];
   }
 }
 
