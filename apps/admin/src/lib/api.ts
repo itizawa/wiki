@@ -9,7 +9,6 @@ import type {
   EditRequestCount,
   EditRequestList,
   EditRequestListStatus,
-  EditRequestPageCount,
   PageEditRequests,
   ConnectionCheck,
   GoogleConnection,
@@ -58,10 +57,9 @@ import type {
   RoutineChoiceList,
   TagList,
   Notification,
-  NotificationCount,
+  NavCounts,
   NotificationPage,
   Task,
-  TaskCount,
   TaskPage,
   TaskStatus,
   UpdateTaskInput,
@@ -77,6 +75,7 @@ import type {
   WikiSummary,
 } from "@wiki/shared";
 import { AUDIO_LIMIT_LABEL, IMAGE_LIMIT_LABEL, PAGE_TITLE_MAX } from "@wiki/shared";
+import { shrinkImage } from "./shrinkImage";
 
 export class ApiError extends Error {
   constructor(
@@ -245,7 +244,8 @@ export const api = {
    * 画像をアップロードし、本文に書くパス（`/images/{name}`）を返す。中身はそのまま送る。
    * wiki の外の画面（wiki の管理）から使うときは、どの wiki の経路で送るかを key で渡す
    */
-  uploadImage: (file: Blob, key: string = wikiKey) => upload(`/admin/w/${encodeURIComponent(key)}/images`, file),
+  /** 大きな写真やスクリーンショットは、縮めてから送る。送り先は、縮めているあいだに wiki を移っても変わらないよう先に決める */
+  uploadImage: async (file: Blob, key: string = wikiKey) => upload(`/admin/w/${encodeURIComponent(key)}/images`, await shrinkImage(file)),
   /** ページに添付した音声の一覧（古い順） */
   listPageAudio: (pageId: string) => request<{ audio: PageAudio[] }>("GET", w(`/pages/${pageId}/audio`)),
   /** 音声を添付する。中身はそのまま送る（形式は API が中身で判定する）。durationMs：ブラウザが測れた長さ */
@@ -323,7 +323,6 @@ export const api = {
     return request<EditRequestList>("GET", w(`/edit-requests${query({ status: csv(input.status), limit: String(input.limit), cursor: input.cursor })}`));
   },
   /** この wiki で、未対応の編集リクエストがあるページの数（サイドバーに出す） */
-  countEditRequestPages: () => request<EditRequestPageCount>("GET", w("/edit-requests/count")),
 
   /** wiki ごとの設定（Google Analytics の測定 ID・プロパティ ID、サーチコンソールの確認用の値）。変えられるのはオーナーだけ。null で外す */
   getSettings: () => request<WikiSettings>("GET", w("/settings")),
@@ -439,12 +438,12 @@ export const api = {
   listTasks: (input: { status?: TaskStatus[]; assignee?: string[]; order?: "asc" | "desc"; limit: number; cursor?: string }) =>
     request<TaskPage>("GET", w(`/tasks${query({ status: input.status?.join(","), assignee: input.assignee?.join(","), order: input.order, limit: String(input.limit), cursor: input.cursor })}`)),
   getTask: (id: string) => request<Task>("GET", w(`/tasks/${id}`)),
-  countTodoTasks: () => request<TaskCount>("GET", w("/tasks/count")),
   updateTask: (id: string, input: UpdateTaskInput) => request<Task>("PATCH", w(`/tasks/${id}`), input),
   /** 自分宛ての、開いている wiki の通知（新しい順）。`cursor` で続きを取る */
   listNotifications: (input: { limit: number; cursor?: string }) =>
     request<NotificationPage>("GET", w(`/notifications${query({ limit: String(input.limit), cursor: input.cursor })}`)),
-  countUnreadNotifications: () => request<NotificationCount>("GET", w("/notifications/count")),
+  /** サイドバーとベルに出す件数 */
+  navCounts: () => request<NavCounts>("GET", w("/counts")),
   markNotification: (id: string, read: boolean) => request<Notification>("PATCH", w(`/notifications/${id}`), { read }),
   markAllNotificationsRead: () => request<{ updated: number }>("POST", w("/notifications/read-all")),
 

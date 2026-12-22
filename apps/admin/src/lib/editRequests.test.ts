@@ -2,6 +2,7 @@ import { QueryClient } from "@tanstack/react-query";
 import type { EditRequest, EditRequestItem, PageEditRequests } from "@wiki/shared";
 import { describe, expect, it } from "vitest";
 import { editRequestKeys, editRequestStatusParam, groupEditRequestItems, parseEditRequestStatuses, invalidateEditRequests, itemCountLabel, mergeAppliedEdits, placeOfAccepted, requesterLabel } from "./editRequests";
+import { navCountsQuery } from "./navCounts";
 
 const step = (versionId: string, edits: [string, string][]) => ({
   versionId,
@@ -62,9 +63,9 @@ describe("editRequestKeys", () => {
 });
 
 describe("invalidateEditRequests（採否・返信・送信のあとの読み直し）", () => {
-  it("wiki ごとの一覧とサイドバーの件数のキーは、wiki のキーで始まり、どれも edit-requests で始まる", () => {
+  it("wiki ごとの一覧のキーは、wiki のキーで始まり、どれも edit-requests で始まる", () => {
     const wiki = editRequestKeys.wiki();
-    for (const key of [editRequestKeys.wikiList(["open"]), editRequestKeys.wikiList(["done"]), editRequestKeys.wikiPageCount()]) {
+    for (const key of [editRequestKeys.wikiList(["open"]), editRequestKeys.wikiList(["done"])]) {
       expect(key.slice(0, wiki.length)).toEqual([...wiki]);
       expect(key[0]).toBe("edit-requests");
     }
@@ -79,7 +80,7 @@ describe("invalidateEditRequests（採否・返信・送信のあとの読み直
       count: editRequestKeys.count("p1"),
       wikiOpen: editRequestKeys.wikiList(["open"]),
       wikiDone: editRequestKeys.wikiList(["done"]),
-      sidebar: editRequestKeys.wikiPageCount(),
+      sidebar: navCountsQuery(true).queryKey,
       otherPage: editRequestKeys.count("p2"),
       pages: ["pages"],
     };

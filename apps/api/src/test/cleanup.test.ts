@@ -2,7 +2,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { mkdtemp, readdir, rm, utimes } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { newImageName } from "@wiki/shared";
+import { newImageName, type ImageSize } from "@wiki/shared";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanupImages, IMAGE_CLEANUP_MAX_DELETED, referencedImageNames } from "../images/cleanup";
 import { dirImageStore } from "../images/dir";
@@ -318,8 +318,8 @@ describe("cleaning up publish events and builds", () => {
 const store = () => ctx.images as ReturnType<typeof memoryImageStore>;
 
 /** days 日前にアップロードした画像を置き、名前を返す */
-function image(days: number, type: "image/png" | "image/jpeg" | "image/webp" | "image/gif" = "image/png") {
-  const name = newImageName(type);
+function image(days: number, type: "image/png" | "image/jpeg" | "image/webp" | "image/gif" = "image/png", size: ImageSize | null = null) {
+  const name = newImageName(type, size);
   store().files.set(name, { body: new Uint8Array([1]), contentType: type, uploaded: new Date(Date.now() - days * DAY) });
   return name;
 }
@@ -332,6 +332,8 @@ describe("cleaning up unreferenced images", () => {
     const green = { preset: "simple" };
     const names = {
       head: image(60),
+      // 名前に大きさの入った画像
+      sized: image(60, "image/webp", { width: 1600, height: 900 }),
       oldVersion: image(60, "image/jpeg"),
       twoInOneBody: image(60, "image/gif"),
       absoluteUrl: image(60),
@@ -353,7 +355,7 @@ describe("cleaning up unreferenced images", () => {
     const saved = await ctx.call("PUT", `${W}/pages/${page.id}`, {
       baseVersionId: page.headVersionId,
       title: "p",
-      bodyMd: `${md(names.head)} ![2](/images/${names.twoInOneBody}) ![abs](https://wiki.site.test/images/${names.absoluteUrl}) <img src="/images/${names.htmlTag}">`,
+      bodyMd: `${md(names.head)} ![sized](/images/${names.sized}) ![2](/images/${names.twoInOneBody}) ![abs](https://wiki.site.test/images/${names.absoluteUrl}) <img src="/images/${names.htmlTag}">`,
     });
     expect(saved.status).toBe(200);
     // 下書き
@@ -377,7 +379,7 @@ describe("cleaning up unreferenced images", () => {
 
     expect(await referencedImageNames(ctx.db)).toEqual(new Set(Object.values(names)));
     const orphan = image(60);
-    expect(await cleanupImages(ctx.db, store())).toEqual({ listed: 16, truncated: false, unreferenced: 1, deleted: 1 });
+    expect(await cleanupImages(ctx.db, store())).toEqual({ listed: 17, truncated: false, unreferenced: 1, deleted: 1 });
     expect(has(orphan)).toBe(false);
     for (const [where, name] of Object.entries(names)) expect(has(name), where).toBe(true);
   });

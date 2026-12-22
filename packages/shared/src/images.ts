@@ -20,10 +20,11 @@ export type ImageType = keyof typeof IMAGE_TYPES;
 export const IMAGE_LIMIT_LABEL = "PNG・JPEG・WebP・GIF、5MB まで";
 
 /**
- * 画像の名前（ランダムな24文字＋拡張子）の正規表現。前後の区切りは付けていない。
+ * 画像の名前（ランダムな24文字、分かれば `-{幅}x{高さ}`、拡張子）の正規表現。前後の区切りは付けていない。
+ * 幅と高さは、公開サイトが画像を読み込む前に場所を空けておくのに使う（入れる前に作った画像と、大きさが分からない画像には無い）。
  * 本文などの文字列の中から名前を拾うとき（参照されていない画像の掃除）にも、同じ形を使う
  */
-export const IMAGE_NAME_PATTERN = "[0-9a-z]{24}\\.(?:png|jpg|webp|gif)";
+export const IMAGE_NAME_PATTERN = "[0-9a-z]{24}(?:-[0-9]{1,5}x[0-9]{1,5})?\\.(?:png|jpg|webp|gif)";
 
 /** 本文に書く画像のパス */
 const IMAGE_PATH = new RegExp(`^/images/(${IMAGE_NAME_PATTERN})$`);
@@ -55,11 +56,89 @@ export function sniffImageType(bytes: Uint8Array): ImageType | null {
   return null;
 }
 
-/** 新しい画像の名前。推測できないよう、ランダムな24文字（約124bit）にする */
-export function newImageName(type: ImageType): string {
+/** 画像の大きさ（ピクセル） */
+export type ImageSize = { width: number; height: number };
+
+/** 本文に書いた画像のパス（`/images/{id}-{幅}x{高さ}.{拡張子}`）から大きさを返す。入っていなければ null */
+export function imageSizeFromPath(path: string): ImageSize | null {
+  const m = /-(\d+)x(\d+)\./.exec(imageNameFromPath(path) ?? "");
+  const size = m && { width: Number(m[1]), height: Number(m[2]) };
+  return size && size.width > 0 && size.height > 0 ? size : null;
+}
+
+/**
+ * 画像の中身のヘッダーから、表示するときの大きさを読む。読めなければ null。
+ * 撮った向き（Exif）で縦横が入れ替わることがある JPEG・WebP は、間違った大きさを返さないよう null にする。
+ */
+export function readImageSize(bytes: Uint8Array): ImageSize | null {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  let size: ImageSize | null = null;
+  try {
+    switch (sniffImageType(bytes)) {
+      case "image/png":
+        size = { width: view.getUint32(16), height: view.getUint32(20) };
+        break;
+      case "image/gif":
+        size = { width: view.getUint16(6, true), height: view.getUint16(8, true) };
+        break;
+      case "image/webp":
+        size = webpSize(bytes, view);
+        break;
+      case "image/jpeg":
+        size = jpegSize(bytes, view);
+        break;
+    }
+  } catch (err) {
+    // 途中で切れたファイル（DataView の範囲の外）
+    if (!(err instanceof RangeError)) throw err;
+  }
+  return size && size.width > 0 && size.height > 0 && size.width <= 99_999 && size.height <= 99_999 ? size : null;
+}
+
+const ascii = (bytes: Uint8Array, offset: number, length: number) => String.fromCharCode(...bytes.subarray(offset, offset + length));
+
+function webpSize(bytes: Uint8Array, view: DataView): ImageSize | null {
+  switch (ascii(bytes, 12, 4)) {
+    case "VP8 ":
+      return { width: view.getUint16(26, true) & 0x3fff, height: view.getUint16(28, true) & 0x3fff };
+    case "VP8L": {
+      const bits = view.getUint32(21, true);
+      return { width: (bits & 0x3fff) + 1, height: ((bits >>> 14) & 0x3fff) + 1 };
+    }
+    case "VP8X": {
+      const EXIF = 0x08;
+      if (view.getUint8(20) & EXIF) return null;
+      return { width: (view.getUint32(24, true) & 0xffffff) + 1, height: (view.getUint32(26, true) >>> 8) + 1 };
+    }
+    default:
+      return null;
+  }
+}
+
+function jpegSize(bytes: Uint8Array, view: DataView): ImageSize | null {
+  let at = 2;
+  while (view.getUint8(at) === 0xff) {
+    const marker = view.getUint8(at + 1);
+    // 区切りの前の詰め物
+    if (marker === 0xff) {
+      at += 1;
+      continue;
+    }
+    if (marker === 0xe1 && ascii(bytes, at + 4, 4) === "Exif") return null;
+    // SOF0〜SOF15（DHT・JPG・DAC を除く）に大きさが入っている
+    if (marker >= 0xc0 && marker <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(marker)) {
+      return { width: view.getUint16(at + 7), height: view.getUint16(at + 5) };
+    }
+    at += 2 + view.getUint16(at + 2);
+  }
+  return null;
+}
+
+/** 新しい画像の名前。推測できないよう、ランダムな24文字（約124bit）にする。大きさが分かれば、名前に入れる */
+export function newImageName(type: ImageType, size: ImageSize | null = null): string {
   const alphabet = "0123456789abcdefghijklmnopqrstuvwxyz";
   const bytes = crypto.getRandomValues(new Uint8Array(24));
   let id = "";
   for (const b of bytes) id += alphabet[b % 36];
-  return `${id}.${IMAGE_TYPES[type]}`;
+  return `${id}${size ? `-${size.width}x${size.height}` : ""}.${IMAGE_TYPES[type]}`;
 }

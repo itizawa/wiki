@@ -3,6 +3,7 @@ import {
   audioStart,
   matchAudio,
   IMAGE_NAME_PATTERN,
+  imageSizeFromPath,
   childrenStart,
   googleMapOfParagraph,
   linkCardOfParagraph,
@@ -175,6 +176,7 @@ export function renderMarkdown(md: string, opts: RenderOptions): string {
 export function renderArticle(md: string, opts: RenderOptions): { html: string; headings: Heading[] } {
   const headings: Heading[] = [];
   const used = new Set<string>();
+  let seenImage = false;
   const marked = new Marked({ gfm: true });
   marked.use({
     // `+++ 見出し` 〜 `+++` のトグルを <details> として出す（packages/shared/src/toggle.ts）
@@ -327,7 +329,13 @@ export function renderArticle(md: string, opts: RenderOptions): { html: string; 
       image(token: Tokens.Image) {
         if (!/^(https?:|\/)/i.test(token.href)) return escapeHtml(token.text);
         const title = token.title ? ` title="${escapeHtml(token.title)}"` : "";
-        return `<img src="${escapeHtml(token.href)}" alt="${escapeHtml(token.text)}"${title}>`;
+        // 大きさが分かる画像は、読み込む前から場所を空ける。先頭のほかは、近づくまで読み込まない
+        // （大きさが分からない画像を遅らせると、読み込んだときに本文がずれるので、これまでどおり先に読む）
+        const size = imageSizeFromPath(token.href);
+        const first = !seenImage;
+        seenImage = true;
+        const attrs = size ? ` width="${size.width}" height="${size.height}"${first ? "" : ' loading="lazy"'}` : "";
+        return `<img src="${escapeHtml(token.href)}" alt="${escapeHtml(token.text)}"${title}${attrs} decoding="async">`;
       },
       // 先頭行が [!NOTE] などの引用は、コールアウト（種類の名前つきの囲み）として出す
       blockquote(token: Tokens.Blockquote) {
