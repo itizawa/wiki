@@ -7,14 +7,14 @@ import { fileURLToPath } from "node:url";
 const DEV_INTERNAL = /^\/(@|_|src\/|node_modules\/|favicon\.svg|covers\/)/;
 
 /**
- * Cloudflare の静的アセットの `_headers`。パスは dist の中の場所（wiki のディレクトリ名つき）で書く。
+ * Cloudflare の静的アセットの `_headers`。パスは、並べ直したあと（scripts/layout.mjs）の dist の中の場所で書く。記事などの分は layout.mjs が足す。
  * - `/_astro/*` は名前にハッシュが入り、中身が変われば名前も変わるので、長くキャッシュさせる。
  *   Worker を通さずに返る（wrangler.toml の run_worker_first）ので、ヘッダーはここでしか付けられない
  * - Pagefind のハッシュ付きの断片（`/{wiki}/pagefind/fragment/*` `index/*`）の Cache-Control は、ここに書かない。
  *   `_headers` はパスだけを見て、無いファイルの 404 にも付く。Worker を通るので、見つかったときだけ worker/index.ts が付ける
  */
 const HEADERS_FILE = [
-  "/:wiki/u/*",
+  "/_wiki/:wiki/u/*",
   "  X-Robots-Tag: noindex, nofollow",
   "  Referrer-Policy: no-referrer",
   "",

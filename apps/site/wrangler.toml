@@ -1,5 +1,5 @@
-# 公開サイト。1回のビルドで全 wiki のぶんを wiki ごとのディレクトリ（dist/{key}/）に出力し、
-# worker/index.ts が Host のサブドメインを見て、その wiki のディレクトリから返す。
+# 公開サイト。1回のビルドで全 wiki のぶんを出力する。記事は Worker を通さずに返し、それ以外は
+# worker/index.ts が Host のサブドメインを見て、その wiki のディレクトリ（dist/_wiki/{key}/）から返す。
 # デプロイは Cloudflare の Workers Builds（Git 連携）が行う。name はダッシュボードの Worker 名と一致させる
 name = "wiki-site"
 main = "worker/index.ts"
@@ -16,19 +16,21 @@ preview_urls = true
 [assets]
 directory = "dist"
 binding = "ASSETS"
-# アセットより先に Worker を通す。パスを直接指定して、ほかの wiki のディレクトリを開けないようにする。
-# /_astro/*（Astro のスクリプトとスタイル。名前にハッシュが入り、どの wiki にも共通）だけは Worker を通さずに返す。
-# - 「!」の付いたパターンが優先され、並べる順は関係ない
-#   https://developers.cloudflare.com/workers/static-assets/binding/#run_worker_first
-# - Worker を通さないパスは Host による振り分けも通らない。wiki ごとの内容が出るパスをここに足さない
-#   （/_astro/ に wiki の内容が出ていないことは、scripts/verify-build.mjs が確かめる）
-# - 上のルートは管理画面（wiki-admin）のホストにも当たるので、ここに足したパスは、そのホストでもこの Worker のファイルが返る。
-#   /favicon.svg は管理画面にもあるので足さない
-run_worker_first = ["/*", "!/_astro/*"]
-# /p/{id} は {wiki}/p/{id}.html、/u/{key}/ は {wiki}/u/{key}/index.html を返す
+# Worker を先に通すのは、下に並べたパスだけ。ほかは、ファイルがあれば Worker を通さずに返し、無ければ Worker に渡る。
+# Worker の呼び出しは無料プランで1日10万回まで（アカウント全体）で、Worker を通さない静的アセットは数えられず、上限も無い。
+# そのため、読まれる回数の多い記事（/p/{id}）とその部品（/nav.{hash}.json・/_astro/*・/covers/*・/favicon.svg）は、
+# ビルド結果の直下に置いて Worker を通さずに返す（scripts/layout.mjs）。上限に達しても、記事は読める
+# https://developers.cloudflare.com/workers/static-assets/billing-and-limitations/
+# - /_wiki/* は wiki ごとのディレクトリ。直接開かせない（Worker が Host の wiki の下として読むので 404 になる）
+# - Worker を通さないパスは Host による振り分けも通らず、どの wiki のサブドメインでも同じものが返る。限定公開の内容が出るパスを直下に置かない
+#   （直下に出ているものは、scripts/verify-layout.mjs が確かめる）
+# - 上のルートは管理画面（wiki-admin）のホストにも当たるので、直下に置いたファイルは、そのホストでもこの Worker のものが返る。
+#   /favicon.svg と /covers/* は管理画面と同じファイルなので差し支えない（同じであることも verify-layout.mjs が確かめる）
+run_worker_first = ["/_wiki/*", "/csp-script-src.txt"]
+# /p/{id} は p/{id}.html、/u/{key}/ は _wiki/{wiki}/u/{key}/index.html を返す
 html_handling = "auto-trailing-slash"
-# 無いパスは、その wiki の 404.html（{wiki}/404.html）を返す
-not_found_handling = "404-page"
+# ファイルの無いパスは Worker に渡す。404 のページは wiki ごとに違うので、Worker が返す
+not_found_handling = "none"
 
 # アップロードした画像（管理画面の Worker と同じバケット）。`/images/{name}` をどの wiki のサブドメインでも配る
 [[r2_buckets]]

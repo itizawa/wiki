@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { SESSION_COOKIE } from "../auth/session";
 import { invites, users, wikiMembers, wikis } from "../db/schema";
 import { acceptInvite, bootstrapOwners } from "../users/service";
-import { setup, W } from "./harness";
+import { fakeRateLimiter, setup, W } from "./harness";
 
 let ctx: Awaited<ReturnType<typeof setup>>;
 afterEach(async () => {
@@ -367,6 +367,22 @@ describe("invites issued by someone who is no longer an admin", () => {
     const res = await someone.call("POST", "/invites/accept", { token });
     expect(res.status).toBe(409);
     expect(res.body.error.code).toBe("invite_revoked");
+  });
+});
+
+describe("invite inspection rate limit", () => {
+  it("limits looking up invite links per client address", async () => {
+    const invite = fakeRateLimiter(1);
+    ctx = await setup({ rateLimits: { invite } });
+    const { token } = await issueInvite("editor");
+    const anonymous = await ctx.callAs(null);
+    const inspect = (ip: string) => anonymous("POST", "/invites/inspect", { token }, { "cf-connecting-ip": ip });
+    expect((await inspect("203.0.113.1")).status).toBe(200);
+    const refused = await inspect("203.0.113.1");
+    expect(refused.status).toBe(429);
+    expect(refused.body.error.code).toBe("rate_limited");
+    expect(refused.headers.get("retry-after")).toBe("60");
+    expect((await inspect("203.0.113.2")).status).toBe(200);
   });
 });
 

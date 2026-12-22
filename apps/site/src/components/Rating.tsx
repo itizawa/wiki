@@ -3,7 +3,7 @@ import "../lib/zodJitless";
 import { RATING_MAX, ratingBarWidths, type RatingSummary } from "@wiki/shared";
 import { Star } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
-import { applyRating, fetchRating, raterId, sendRating } from "../lib/rating";
+import { applyRating, fetchRating, raterId, savedScore, saveScore, sendRating } from "../lib/rating";
 import s from "./Rating.module.css";
 
 const SCORES = Array.from({ length: RATING_MAX }, (_, i) => i + 1);
@@ -23,18 +23,34 @@ export default function Rating({ pageId }: { pageId: string }) {
   const confirmed = useRef<RatingSummary | null>(null);
   /** 送った回数。続けて付け直したとき、最後に送った分の返事だけを反映する */
   const sent = useRef(0);
+  const section = useRef<HTMLElement>(null);
 
+  // 欄が見える所に近づいてから読む（最後まで読まれないページで、Worker の呼び出しを使わない）
   useEffect(() => {
-    const rater = raterId(typeof localStorage === "undefined" ? undefined : localStorage, () => crypto.randomUUID());
-    setRater(rater);
     let active = true;
-    void fetchRating(fetch, pageId, rater).then((r) => {
-      if (!active) return;
-      confirmed.current = r;
-      setSummary(r);
-    });
+    const load = () => {
+      setRater(raterId(browserStorage(), () => crypto.randomUUID()));
+      void fetchRating(fetch, pageId, savedScore(browserStorage(), pageId)).then((r) => {
+        if (!active) return;
+        confirmed.current = r;
+        setSummary(r);
+      });
+    };
+    let observer: IntersectionObserver | undefined;
+    if (section.current && typeof IntersectionObserver !== "undefined") {
+      observer = new IntersectionObserver(
+        (entries) => {
+          if (!entries.some((e) => e.isIntersecting)) return;
+          observer?.disconnect();
+          load();
+        },
+        { rootMargin: "300px" },
+      );
+      observer.observe(section.current);
+    } else load();
     return () => {
       active = false;
+      observer?.disconnect();
     };
   }, [pageId]);
 
@@ -47,7 +63,10 @@ export default function Rating({ pageId }: { pageId: string }) {
     setSummary(applyRating(summary, score));
     setMessage("評価しました。ありがとうございます");
     const result = await sendRating(fetch, pageId, rater, score);
-    if (result.ok) confirmed.current = result.summary;
+    if (result.ok) {
+      confirmed.current = result.summary;
+      saveScore(browserStorage(), pageId, result.summary.mine ?? score);
+    }
     if (seq !== sent.current) return;
     if (result.ok) setSummary(result.summary);
     else {
@@ -61,7 +80,7 @@ export default function Rating({ pageId }: { pageId: string }) {
   const widths = ratingBarWidths(summary?.counts ?? [0, 0, 0, 0, 0]);
 
   return (
-    <section className={s.rating} aria-labelledby={`${id}-heading`} aria-busy={summary === undefined} data-pagefind-ignore>
+    <section ref={section} className={s.rating} aria-labelledby={`${id}-heading`} aria-busy={summary === undefined} data-pagefind-ignore>
       <h2 id={`${id}-heading`}>評価</h2>
       <div className={s.layout}>
         <div className={s.overall}>
@@ -125,6 +144,15 @@ export default function Rating({ pageId }: { pageId: string }) {
       </p>
     </section>
   );
+}
+
+/** localStorage。使えない（プライベートブラウズなど）ときは undefined */
+function browserStorage(): Storage | undefined {
+  try {
+    return typeof localStorage === "undefined" ? undefined : localStorage;
+  } catch {
+    return undefined;
+  }
 }
 
 /** 平均を星5つで出す（端数は星の一部を塗る） */

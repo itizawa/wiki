@@ -4,7 +4,7 @@ import worker from "./index";
 
 const routes: PublicRoutes = { canonical: { abcdefghij: "/p/abcdefghij" }, gone: ["zzzzzzzzzz"] };
 
-/** 静的アセットの代わり。files にあるパスだけ 200、他は 404 ページを返す。 */
+/** 静的アセットの代わり。files にあるパスだけ 200、他は中身の無い 404 を返す（not_found_handling = "none"）。 */
 function env(files: Record<string, string | Response>, vars: { SITE_BASE_DOMAIN?: string; DEFAULT_WIKI?: string } = { SITE_BASE_DOMAIN: "site.test" }) {
   const requested: string[] = [];
   const ASSETS = {
@@ -13,46 +13,65 @@ function env(files: Record<string, string | Response>, vars: { SITE_BASE_DOMAIN?
       requested.push(pathname);
       const body = files[pathname];
       if (body instanceof Response) return body.clone();
-      return body === undefined ? new Response("not found page", { status: 404 }) : new Response(body, { status: 200 });
+      return body === undefined ? new Response(null, { status: 404 }) : new Response(body, { status: 200 });
     },
   };
   return { env: { ASSETS, ...vars }, requested };
 }
 
-// ビルド結果は wiki ごとのディレクトリに分かれている
+// 記事・ツリーナビ・共通のファイルは直下に、ほかは wiki ごとのディレクトリにある（scripts/layout.mjs）
 const files = {
-  "/wiki/index.html": "<h1>wiki のトップ</h1>",
-  "/wiki/": "<h1>wiki のトップ</h1>",
-  "/wiki/p/abcdefghij": "<h1>記事</h1>",
-  "/wiki/page-routes.json": JSON.stringify(routes),
-  "/wiki/nav.0123456789abcdef.json": '{"trees":{"main":[{"nodeId":"abcdefghij"}]}}',
-  "/wiki/u/SecretKey/": "<h1>限定公開</h1>",
-  "/notes/": "<h1>notes のトップ</h1>",
-  "/notes/nav.fedcba9876543210.json": '{"trees":{"main":[{"nodeId":"nnnnnnnnnn"}]}}',
-  "/notes/p/nnnnnnnnnn": "<h1>ノートの記事</h1>",
-  "/notes/page-routes.json": JSON.stringify({ canonical: { nnnnnnnnnn: "/p/nnnnnnnnnn" }, gone: ["abcdefghij"] }),
+  "/_wiki/wiki/index.html": "<h1>wiki のトップ</h1>",
+  "/_wiki/wiki/": "<h1>wiki のトップ</h1>",
+  "/p/abcdefghij": "<h1>記事</h1>",
+  "/_wiki/wiki/404": "wiki の 404",
+  "/_wiki/wiki/page-routes.json": JSON.stringify(routes),
+  "/nav.0123456789abcdef.json": '{"trees":{"main":[{"nodeId":"abcdefghij"}]}}',
+  "/_wiki/wiki/u/SecretKey/": "<h1>限定公開</h1>",
+  "/_wiki/notes/": "<h1>notes のトップ</h1>",
+  "/nav.fedcba9876543210.json": '{"trees":{"main":[{"nodeId":"nnnnnnnnnn"}]}}',
+  "/p/nnnnnnnnnn": "<h1>ノートの記事</h1>",
+  "/_wiki/notes/404": "notes の 404",
+  "/_wiki/notes/page-routes.json": JSON.stringify({ canonical: { nnnnnnnnnn: "/p/nnnnnnnnnn" }, gone: ["abcdefghij"] }),
   "/_astro/app.js": "console.log(1)",
-  "/wiki/pagefind/fragment/ja_1234abc.pf_fragment": "fragment",
-  "/wiki/pagefind/index/ja_5678def.pf_index": "index",
-  "/wiki/pagefind/pagefind.js": "pagefind",
-  "/notes/pagefind/fragment/ja_notes00.pf_fragment": "notes fragment",
+  "/_wiki/wiki/pagefind/fragment/ja_1234abc.pf_fragment": "fragment",
+  "/_wiki/wiki/pagefind/index/ja_5678def.pf_index": "index",
+  "/_wiki/wiki/pagefind/pagefind.js": "pagefind",
+  "/_wiki/notes/pagefind/fragment/ja_notes00.pf_fragment": "notes fragment",
 };
-const get = (url: string, e = env(files), headers: Record<string, string> = {}) => worker.fetch(new Request(url, { headers }), e.env);
+/** wrangler.toml の run_worker_first：ファイルがあっても Worker を先に通すパス */
+const WORKER_FIRST = /^\/(_wiki\/|csp-script-src\.txt$)/;
+/** 本番と同じ順に返す：ファイルがあれば Worker を通さず（workerCalls に数えない）、無ければ Worker に渡す */
+let workerCalls = 0;
+const get = async (url: string, e = env(files), headers: Record<string, string> = {}) => {
+  const { pathname } = new URL(url);
+  if (!WORKER_FIRST.test(pathname)) {
+    const direct = await e.env.ASSETS.fetch(url);
+    e.requested.pop(); // 確かめるために読んだぶんは数えない
+    if (direct.ok) return direct;
+  }
+  workerCalls++;
+  return worker.fetch(new Request(url, { headers }), e.env);
+};
 const wiki = (path: string, e = env(files)) => get(`https://wiki.site.test${path}`, e);
 const notes = (path: string, e = env(files)) => get(`https://notes.site.test${path}`, e);
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  workerCalls = 0;
+});
 
 describe("site worker", () => {
   it("serves each wiki from its own directory, chosen by the host", async () => {
     expect(await (await wiki("/")).text()).toBe("<h1>wiki のトップ</h1>");
     expect(await (await notes("/")).text()).toBe("<h1>notes のトップ</h1>");
-    const e = env(files);
-    const res = await wiki("/p/abcdefghij", e);
-    expect(res.status).toBe(200);
-    expect(await res.text()).toBe("<h1>記事</h1>");
-    // 静的ファイルがあるときはルート表を読まない
-    expect(e.requested).toEqual(["/wiki/p/abcdefghij"]);
+  });
+
+  it("answers articles, the tree nav data and shared files without running the Worker", async () => {
+    for (const path of ["/p/abcdefghij", "/nav.0123456789abcdef.json", "/_astro/app.js"]) expect((await wiki(path)).status, path).toBe(200);
+    expect(workerCalls).toBe(0);
+    await wiki("/");
+    expect(workerCalls).toBe(1);
   });
 
   it("redirects the retired tree index pages to the top, and the pages under a tree to /p/", async () => {
@@ -68,28 +87,14 @@ describe("site worker", () => {
     }
   });
 
-  it("serves the tree nav data of the host's wiki only", async () => {
-    const e = env(files);
-    const own = await wiki("/nav.0123456789abcdef.json", e);
-    expect(own.status).toBe(200);
-    expect(await own.text()).toContain("abcdefghij");
-    expect(e.requested).toEqual(["/wiki/nav.0123456789abcdef.json"]);
-    expect(await (await notes("/nav.fedcba9876543210.json")).text()).toContain("nnnnnnnnnn");
-    // ほかの wiki のツリーは、名前を知っていても、パスに key を書いても開けない
-    expect((await wiki("/nav.fedcba9876543210.json")).status).toBe(404);
-    expect((await wiki("/notes/nav.fedcba9876543210.json")).status).toBe(404);
-    // 知らないサブドメインには、ツリーが無い
-    expect((await get("https://nope.site.test/nav.0123456789abcdef.json")).status).toBe(404);
-  });
-
   it("never serves another wiki's directory, even when the path names it", async () => {
-    // notes の記事は、wiki のホストからは見えない
-    expect((await wiki("/p/nnnnnnnnnn")).status).toBe(404);
     const e = env(files);
     const direct = await wiki("/notes/p/nnnnnnnnnn", e);
     expect(direct.status).toBe(404);
-    expect(e.requested).toEqual(["/wiki/notes/p/nnnnnnnnnn"]);
+    expect(e.requested).toEqual(["/_wiki/wiki/notes/p/nnnnnnnnnn", "/_wiki/wiki/404"]);
     expect((await wiki("/notes/")).status).toBe(404);
+    // 並べ直したあとの置き場所を書いても開けない
+    for (const path of ["/_wiki/notes/", "/_wiki/notes/u/SecretKey/", "/_wiki/wiki/u/SecretKey/"]) expect((await wiki(path)).status, path).toBe(404);
     expect((await wiki("/wiki/p/abcdefghij")).status).toBe(404);
     expect((await notes("/../wiki/p/abcdefghij")).status).toBe(404);
   });
@@ -116,14 +121,13 @@ describe("site worker", () => {
     expect(await (await notes("/_astro/app.js")).text()).toBe("console.log(1)");
   });
 
-  it("lets the hashed files (the search index and the tree nav data) be cached for long, and nothing else", async () => {
+  it("lets the hashed files (the search index) be cached for long, and nothing else", async () => {
     const immutable = "public, max-age=31536000, immutable";
     expect((await wiki("/pagefind/fragment/ja_1234abc.pf_fragment")).headers.get("cache-control")).toBe(immutable);
     expect((await wiki("/pagefind/index/ja_5678def.pf_index")).headers.get("cache-control")).toBe(immutable);
-    expect((await wiki("/nav.0123456789abcdef.json")).headers.get("cache-control")).toBe(immutable);
     // 名前にハッシュの無いファイルと HTML は、今までどおり毎回確かめさせる
     expect((await wiki("/pagefind/pagefind.js")).headers.get("cache-control")).toBeNull();
-    expect((await wiki("/p/abcdefghij")).headers.get("cache-control")).toBeNull();
+    expect((await wiki("/")).headers.get("cache-control")).toBeNull();
     // 無い断片（404 のページ）には付けない
     const missing = await wiki("/pagefind/fragment/ja_0000000.pf_fragment");
     expect(missing.status).toBe(404);
@@ -135,12 +139,12 @@ describe("site worker", () => {
     const e = env(files);
     expect((await wiki("/pagefind/fragment/ja_notes00.pf_fragment", e)).status).toBe(404);
     expect((await wiki("/notes/pagefind/fragment/ja_notes00.pf_fragment", e)).status).toBe(404);
-    expect(e.requested).toEqual(["/wiki/pagefind/fragment/ja_notes00.pf_fragment", "/wiki/notes/pagefind/fragment/ja_notes00.pf_fragment"]);
+    expect(e.requested.filter((p) => p !== "/_wiki/wiki/404")).toEqual(["/_wiki/wiki/pagefind/fragment/ja_notes00.pf_fragment", "/_wiki/wiki/notes/pagefind/fragment/ja_notes00.pf_fragment"]);
   });
 
   it("hides the wiki directory in redirects issued by the asset handler", async () => {
     const redirect = (to: string) => new Response(null, { status: 307, headers: { location: to } });
-    const e = env({ ...files, "/wiki/u/SecretKey": redirect("/wiki/u/SecretKey/"), "/wiki/index.html": redirect("/wiki/") });
+    const e = env({ ...files, "/_wiki/wiki/u/SecretKey": redirect("/_wiki/wiki/u/SecretKey/"), "/_wiki/wiki/index.html": redirect("/_wiki/wiki/") });
     expect((await wiki("/u/SecretKey", e)).headers.get("location")).toBe("/u/SecretKey/");
     expect((await wiki("/index.html", e)).headers.get("location")).toBe("/");
   });
@@ -165,12 +169,11 @@ describe("site worker", () => {
     const withPolicy = {
       ...files,
       "/csp-script-src.txt": `${scriptSrc}\n`,
-      "/wiki/": html("<h1>wiki のトップ</h1>"),
-      "/wiki/p/abcdefghij": html("<h1>記事</h1>"),
-      "/wiki/u/SecretKey/": html("<h1>限定公開</h1>"),
+      "/_wiki/wiki/": html("<h1>wiki のトップ</h1>"),
+      "/_wiki/wiki/u/SecretKey/": html("<h1>限定公開</h1>"),
     };
     const e = env(withPolicy);
-    for (const path of ["/", "/p/abcdefghij", "/u/SecretKey/", "/p/zzzzzzzzzz"]) {
+    for (const path of ["/", "/u/SecretKey/", "/p/zzzzzzzzzz"]) {
       const res = await wiki(path, e);
       expect(res.headers.get("content-security-policy-report-only")).toBe(scriptSrc);
       // 本番の CSP（止めるほう）は、まだスクリプトを絞らない
@@ -179,7 +182,7 @@ describe("site worker", () => {
     // ファイルは Worker が動いている間に1度だけ読む
     expect(e.requested.filter((p) => p === "/csp-script-src.txt")).toHaveLength(1);
     // HTML でない応答（JSON・画像・リダイレクト）には付けない
-    for (const res of [await wiki("/nav.0123456789abcdef.json", e), await wiki("/t/main", e), await get("https://ghost.site.test/", e)]) {
+    for (const res of [await wiki("/pagefind/pagefind.js", e), await wiki("/t/main", e), await get("https://ghost.site.test/", e)]) {
       expect(res.headers.has("content-security-policy-report-only")).toBe(false);
     }
     // ファイルはブラウザからは開けない（wiki のディレクトリの外）
@@ -187,7 +190,7 @@ describe("site worker", () => {
   });
 
   it("sends no Report-Only CSP when the build has no script-src file", async () => {
-    const res = await wiki("/", env({ ...files, "/wiki/": new Response("<h1>top</h1>", { headers: { "content-type": "text/html" } }) }));
+    const res = await wiki("/", env({ ...files, "/_wiki/wiki/": new Response("<h1>top</h1>", { headers: { "content-type": "text/html" } }) }));
     expect(res.status).toBe(200);
     expect(res.headers.has("content-security-policy-report-only")).toBe(false);
   });
@@ -211,20 +214,20 @@ describe("site worker", () => {
     expect(res.status).toBe(410);
     expect(res.headers.get("content-type")).toContain("text/html");
     expect(await res.text()).toContain("noindex");
-    // 同じ id でも、wiki ごとのルート表で決まる
+    // 削除の一覧は wiki ごと
     expect((await notes("/p/zzzzzzzzzz")).status).toBe(404);
-    expect((await notes("/p/abcdefghij")).status).toBe(410);
   });
 
   it("keeps the 404 page for unknown pages and for paths outside /p/", async () => {
     const unknown = await wiki("/p/yyyyyyyyyy");
     expect(unknown.status).toBe(404);
-    expect(await unknown.text()).toBe("not found page");
+    expect(await unknown.text()).toBe("wiki の 404");
 
     const e = env(files);
     const other = await wiki("/new/zzzzzzzzzz", e);
     expect(other.status).toBe(404);
-    expect(e.requested).toEqual(["/wiki/new/zzzzzzzzzz"]);
+    expect(e.requested).toEqual(["/_wiki/wiki/new/zzzzzzzzzz", "/_wiki/wiki/404"]);
+    expect(await (await notes("/new")).text()).toBe("notes の 404");
   });
 
   it("falls back to the 404 page when the route table is missing", async () => {
@@ -247,9 +250,9 @@ describe("site worker without a wiki host (preview, local)", () => {
   });
 
   it("switches with ?wiki= and remembers the choice in a cookie", async () => {
-    const res = await preview("/p/nnnnnnnnnn?wiki=notes&x=1");
+    const res = await preview("/search?wiki=notes&x=1");
     expect(res.status).toBe(302);
-    expect(res.headers.get("location")).toBe("https://branch-wiki-site.example.workers.dev/p/nnnnnnnnnn?x=1");
+    expect(res.headers.get("location")).toBe("https://branch-wiki-site.example.workers.dev/search?x=1");
     expect(res.headers.get("set-cookie")).toContain("wiki=notes");
     expect(await (await preview("/", {}, { cookie: "a=1; wiki=notes" })).text()).toBe("<h1>notes のトップ</h1>");
     expect((await preview("/?wiki=../x")).status).toBe(404);
@@ -422,7 +425,51 @@ describe("reader ratings", () => {
       },
     ]);
     await worker.fetch(new Request("https://wiki.site.test/api/ratings/abcdefghij?rater=x"), e);
-    expect(seen[1]!.url).toBe("https://wiki-admin/api/public/w/wiki/pages/abcdefghij/rating?rater=x");
+    // 集計はどの読者にも同じものを返すので、クエリは渡さない
+    expect(seen[1]!.url).toBe("https://wiki-admin/api/public/w/wiki/pages/abcdefghij/rating");
+  });
+
+  it("reads the summary from the edge cache after the first time, and replaces it when someone rates", async () => {
+    const stored = new Map<string, Response>();
+    vi.stubGlobal("caches", {
+      default: { match: async (key: string) => stored.get(key)?.clone(), put: async (key: string, res: Response) => void stored.set(key, res) },
+    });
+    let total = 1;
+    const calls: string[] = [];
+    const API = {
+      fetch: async (req: Request) => {
+        calls.push(req.method);
+        if (req.method === "PUT") total++;
+        return Response.json({ counts: [0, 0, 0, 0, total], total, average: 5, mine: req.method === "PUT" ? 5 : null }, { headers: { "cache-control": "no-store" } });
+      },
+    };
+    const pending: Promise<unknown>[] = [];
+    const call = async (path: string, init?: RequestInit) => {
+      const res = await worker.fetch(new Request(`https://wiki.site.test${path}`, init), { ...env(files).env, API }, { waitUntil: (p) => void pending.push(p) });
+      await Promise.all(pending);
+      return res;
+    };
+    expect(await (await call("/api/ratings/abcdefghij")).json()).toMatchObject({ total: 1 });
+    const again = await call("/api/ratings/abcdefghij?rater=x");
+    expect(await again.json()).toMatchObject({ total: 1, mine: null });
+    // ブラウザには覚えさせない（評価を付けたあとに、古い数を出さない）
+    expect(again.headers.get("cache-control")).toBe("no-store");
+    expect(calls).toEqual(["GET"]);
+
+    expect(await (await call("/api/ratings/abcdefghij", { method: "PUT", body: "{}" })).json()).toMatchObject({ total: 2, mine: 5 });
+    // 付けた人の星は、ほかの読者に見せない
+    expect(await (await call("/api/ratings/abcdefghij")).json()).toMatchObject({ total: 2, mine: null });
+    expect(calls).toEqual(["GET", "PUT"]);
+    expect(stored.get("https://wiki.site.test/api/ratings/abcdefghij")!.headers.get("cache-control")).toBe("public, max-age=86400");
+  });
+
+  it("does not cache refusals", async () => {
+    const put = vi.fn();
+    vi.stubGlobal("caches", { default: { match: async () => undefined, put } });
+    const API = { fetch: async () => new Response("{}", { status: 429 }) };
+    const res = await worker.fetch(new Request("https://wiki.site.test/api/ratings/abcdefghij"), { ...env(files).env, API }, { waitUntil: () => {} });
+    expect(res.status).toBe(429);
+    expect(put).not.toHaveBeenCalled();
   });
 
   it("answers 404 without the API binding or for paths that are not a page id, and 405 for other methods", async () => {
