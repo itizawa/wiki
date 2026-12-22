@@ -16,7 +16,7 @@ export const notificationRoutes = new Hono<AppEnv>()
     if (!parsed.success) throw new HttpError(400, "invalid_input", "invalid input", parsed.error.issues);
     return c.json(await listNotifications(c.get("deps").db, c.get("wiki").id, c.get("user").id, parsed.data));
   })
-  // 未読の数。画面が開いているあいだ、くり返し呼ばれる
+  // 未読の数。いまの管理画面は /counts でまとめて読む。更新前の画面を開いたままの人のために残している
   .get("/count", async (c) => {
     return c.json({ unread: await countUnreadNotifications(c.get("deps").db, c.get("wiki").id, c.get("user").id) } satisfies NotificationCount);
   })

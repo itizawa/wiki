@@ -64,6 +64,7 @@ describe("workflow: create_task", () => {
     });
     expect(task.workflow.name).toBe("テスト");
     expect((await editor.call("GET", `${W}/tasks/count`)).body).toEqual({ todo: 1 });
+    expect((await editor.call("GET", `${W}/counts`)).body).toMatchObject({ todoTasks: 1 });
 
     // Cron は、待っている実行を拾わない
     const summary = await runDueWorkflowRuns(ctx.db, { config: ctx.config });

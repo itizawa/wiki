@@ -17,7 +17,7 @@ export const taskRoutes = new Hono<AppEnv>()
     if (!parsed.success) throw new HttpError(400, "invalid_input", "invalid input", parsed.error.issues);
     return c.json(await listTasks(c.get("deps").db, c.get("wiki").id, parsed.data));
   })
-  // 未着手のタスクの数。サイドバーが出ているあいだ、くり返し呼ばれる
+  // 未着手のタスクの数。いまの管理画面は /counts でまとめて読む。更新前の画面を開いたままの人のために残している
   .get("/count", async (c) => {
     return c.json({ todo: await countTodoTasks(c.get("deps").db, c.get("wiki").id) } satisfies TaskCount);
   })

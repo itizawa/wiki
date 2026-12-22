@@ -155,7 +155,7 @@ export const wikiEditRequestRoutes = new Hono<AppEnv>()
     });
     return c.json(list satisfies EditRequestList);
   })
-  // 未対応の項目があるページの数。サイドバーが出ているあいだ、くり返し呼ばれる
+  // 未対応の項目があるページの数。いまの管理画面は /counts でまとめて読む。更新前の画面を開いたままの人のために残している
   .get("/count", async (c) => {
     const { db } = c.get("deps");
     return c.json({ pages: await countPagesWithOpenEditRequests(db, c.get("wiki").id) } satisfies EditRequestPageCount);

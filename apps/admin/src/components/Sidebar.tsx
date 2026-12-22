@@ -43,8 +43,7 @@ import { childrenByParent, type StructureOpInput, type TreeNode, type Visibility
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FocusEvent as ReactFocusEvent, type KeyboardEvent as ReactKeyboardEvent, type MutableRefObject, type ReactNode } from "react";
 import { api, errorMessage, type StructureResponse, type StructureTree } from "../lib/api";
 import { pageLink, screenLink, useWiki, type WikiScreen } from "../lib/wiki";
-import { useOpenEditRequestPageCount } from "../lib/editRequests";
-import { useTodoTaskCount } from "../lib/tasks";
+import { useNavCount } from "../lib/navCounts";
 import { useCreatePage } from "../lib/createPage";
 import { moveStar, useStars } from "../lib/stars";
 import { usePersistentState } from "../lib/storage";
@@ -647,10 +646,10 @@ const visuallyHidden = { position: "absolute", width: "1px", height: "1px", over
 
 /**
  * 「編集リクエスト」（この wiki の一覧）。未対応のリクエストがあるページの数を、右に出す（0 のあいだと、読み込めないあいだは出さない）。
- * 数は、自分の操作のあとと、一定の間隔で取り直す（`useOpenEditRequestPageCount`）。
+ * 数は、自分の操作のあとと、一定の間隔で取り直す（`useNavCount`）。
  */
 function EditRequestsNavItem({ onClick }: { onClick?: () => void }) {
-  const count = useOpenEditRequestPageCount();
+  const count = useNavCount("openEditRequestPages");
   return (
     <NavItem to="/w/$wikiKey/requests" icon={<GitPullRequestArrow size={18} />} onClick={onClick} badge={<NavCount count={count} what="未対応のリクエストがあるページ" />}>
       編集リクエスト
@@ -660,7 +659,7 @@ function EditRequestsNavItem({ onClick }: { onClick?: () => void }) {
 
 /** タスク（ワークフローの「人の作業」）の入口。未着手の数を出す */
 function TasksNavItem({ onClick }: { onClick?: () => void }) {
-  const count = useTodoTaskCount();
+  const count = useNavCount("todoTasks");
   return (
     <NavItem to="/w/$wikiKey/tasks" icon={<ListTodo size={18} />} onClick={onClick} badge={<NavCount count={count} what="未着手のタスク" />}>
       タスク

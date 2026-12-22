@@ -11,7 +11,8 @@ import type { Notification } from "@wiki/shared";
 import { useState } from "react";
 import { api, errorMessage } from "../lib/api";
 import { formatShortDateTime } from "../lib/format";
-import { bellLabel, notificationKeys, useUnreadNotificationCount } from "../lib/notifications";
+import { useNavCount } from "../lib/navCounts";
+import { bellLabel, invalidateNotifications, notificationKeys } from "../lib/notifications";
 import { TOUCH } from "../theme";
 import { Tooltip } from "./Tooltip";
 import { RouterLink } from "./ui";
@@ -30,7 +31,7 @@ const visuallyHidden = { position: "absolute", width: "1px", height: "1px", over
  */
 export function NotificationBell({ onNavigate }: { onNavigate?: () => void }) {
   const qc = useQueryClient();
-  const unread = useUnreadNotificationCount();
+  const unread = useNavCount("unreadNotifications");
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const open = anchor !== null;
 
@@ -41,7 +42,7 @@ export function NotificationBell({ onNavigate }: { onNavigate?: () => void }) {
     getNextPageParam: (last) => last.nextCursor ?? undefined,
     enabled: open,
   });
-  const refresh = () => qc.invalidateQueries({ queryKey: notificationKeys.all() });
+  const refresh = () => invalidateNotifications(qc);
   const markRead = useMutation({ mutationFn: (id: string) => api.markNotification(id, true), onSettled: refresh });
   const markAll = useMutation({ mutationFn: api.markAllNotificationsRead, onSettled: refresh });
 

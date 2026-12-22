@@ -1,4 +1,4 @@
-import type { CreateEditRequestInput, EditRequestList, EditRequestPageCount } from "@wiki/shared";
+import type { CreateEditRequestInput, EditRequestList, EditRequestPageCount, NavCounts } from "@wiki/shared";
 import { afterEach, describe, expect, it } from "vitest";
 import { createEditRequest } from "../editRequests/service";
 import { setup, W } from "./harness";
@@ -42,7 +42,12 @@ const list = async (query = "", wiki = W, call = ctx.call) => {
   expect(res.status).toBe(200);
   return res.body;
 };
-const count = async (wiki = W) => (await ctx.call<EditRequestPageCount>("GET", `${wiki}/edit-requests/count`)).body.pages;
+const count = async (wiki = W) => {
+  const { pages } = (await ctx.call<EditRequestPageCount>("GET", `${wiki}/edit-requests/count`)).body;
+  // まとめて返す方（`GET /counts`）も、いつも同じ数
+  expect((await ctx.call<NavCounts>("GET", `${wiki}/counts`)).body.openEditRequestPages).toBe(pages);
+  return pages;
+};
 const item = (page: Page, itemId: string, action: string, body?: unknown) =>
   ctx.call("POST", `${W}/pages/${page.id}/edit-request-items/${itemId}/${action}`, body);
 /** 出した日時をずらす（同じトランザクションの中では、どれも同じ日時になるため） */
@@ -194,6 +199,7 @@ describe("the list of edit requests in a wiki", () => {
     const outsider = await ctx.addUser("outsider@example.com", { notes: "editor" });
     expect((await outsider.call("GET", `${W}/edit-requests`)).status).toBe(404);
     expect((await outsider.call("GET", `${W}/edit-requests/count`)).status).toBe(404);
+    expect((await outsider.call("GET", `${W}/counts`)).status).toBe(404);
     expect((await list("", "/admin/w/notes", outsider.call)).requests.map((r) => r.id)).toEqual([theirs.id]);
     expect((await (await ctx.callAs(null))("GET", `${W}/edit-requests`)).status).toBe(401);
 

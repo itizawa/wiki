@@ -27,6 +27,7 @@ import { googleDataCallbackRoutes, googleDataRoutes } from "./routes/google";
 import { pageTagRoutes, tagRoutes } from "./routes/tags";
 import { routineChoiceRoutes, workflowRoutes } from "./routes/workflow";
 import { taskRoutes } from "./routes/tasks";
+import { navCountRoutes } from "./routes/navCounts";
 import { notificationRoutes } from "./routes/notifications";
 import { structureRoutes, treeRoutes } from "./routes/structure";
 import { inviteAdminRoutes, inviteRoutes, memberRoutes, userRoutes } from "./routes/members";
@@ -149,6 +150,7 @@ export function createApp(deps: Deps) {
   wiki.route("/routines", routineChoiceRoutes);
   wiki.route("/tasks", taskRoutes);
   wiki.route("/notifications", notificationRoutes);
+  wiki.route("/counts", navCountRoutes);
   wiki.route("/pages", pageTagRoutes);
   wiki.route("/structure", structureRoutes);
   wiki.route("/trees", treeRoutes);

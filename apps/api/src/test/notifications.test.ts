@@ -94,6 +94,9 @@ describe("notifications: workflow runs", () => {
     expect((await admin.call("GET", `${W}/notifications/count`)).body).toEqual({ unread: 1 });
     expect((await editor.call("GET", `${W}/notifications`)).body.notifications).toEqual([]);
     expect((await editor.call("GET", `${W}/notifications/count`)).body).toEqual({ unread: 0 });
+    // 画面が使う、まとめて返す方。未読は本人の分だけ
+    expect((await admin.call("GET", `${W}/counts`)).body).toEqual({ todoTasks: 0, unreadNotifications: 1, openEditRequestPages: 0 });
+    expect((await editor.call("GET", `${W}/counts`)).body).toEqual({ todoTasks: 0, unreadNotifications: 0, openEditRequestPages: 0 });
     // オーナーはメンバーに入っていない wiki の通知を受け取らない
     expect((await ctx.call("GET", `${W}/notifications/count`)).body).toEqual({ unread: 0 });
   });

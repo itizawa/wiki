@@ -9,7 +9,6 @@ import type {
   EditRequestCount,
   EditRequestList,
   EditRequestListStatus,
-  EditRequestPageCount,
   PageEditRequests,
   ConnectionCheck,
   GoogleConnection,
@@ -58,10 +57,9 @@ import type {
   RoutineChoiceList,
   TagList,
   Notification,
-  NotificationCount,
+  NavCounts,
   NotificationPage,
   Task,
-  TaskCount,
   TaskPage,
   TaskStatus,
   UpdateTaskInput,
@@ -325,7 +323,6 @@ export const api = {
     return request<EditRequestList>("GET", w(`/edit-requests${query({ status: csv(input.status), limit: String(input.limit), cursor: input.cursor })}`));
   },
   /** この wiki で、未対応の編集リクエストがあるページの数（サイドバーに出す） */
-  countEditRequestPages: () => request<EditRequestPageCount>("GET", w("/edit-requests/count")),
 
   /** wiki ごとの設定（Google Analytics の測定 ID・プロパティ ID、サーチコンソールの確認用の値）。変えられるのはオーナーだけ。null で外す */
   getSettings: () => request<WikiSettings>("GET", w("/settings")),
@@ -441,12 +438,12 @@ export const api = {
   listTasks: (input: { status?: TaskStatus[]; assignee?: string[]; order?: "asc" | "desc"; limit: number; cursor?: string }) =>
     request<TaskPage>("GET", w(`/tasks${query({ status: input.status?.join(","), assignee: input.assignee?.join(","), order: input.order, limit: String(input.limit), cursor: input.cursor })}`)),
   getTask: (id: string) => request<Task>("GET", w(`/tasks/${id}`)),
-  countTodoTasks: () => request<TaskCount>("GET", w("/tasks/count")),
   updateTask: (id: string, input: UpdateTaskInput) => request<Task>("PATCH", w(`/tasks/${id}`), input),
   /** 自分宛ての、開いている wiki の通知（新しい順）。`cursor` で続きを取る */
   listNotifications: (input: { limit: number; cursor?: string }) =>
     request<NotificationPage>("GET", w(`/notifications${query({ limit: String(input.limit), cursor: input.cursor })}`)),
-  countUnreadNotifications: () => request<NotificationCount>("GET", w("/notifications/count")),
+  /** サイドバーとベルに出す件数 */
+  navCounts: () => request<NavCounts>("GET", w("/counts")),
   markNotification: (id: string, read: boolean) => request<Notification>("PATCH", w(`/notifications/${id}`), { read }),
   markAllNotificationsRead: () => request<{ updated: number }>("POST", w("/notifications/read-all")),
 

@@ -43,4 +43,5 @@ export * from "./query";
 export * from "./rating";
 export * from "./task";
 export * from "./notification";
+export * from "./navCounts";
 export * from "./tile";
