@@ -31,6 +31,7 @@ import { formatDateTime } from "../lib/format";
 import { checkRunAt } from "../lib/runAt";
 import { publicPageUrl } from "../lib/publicUrl";
 import { scheduleChoices, type ScheduleKind } from "../lib/scheduleKind";
+import { checkLinkImpact, linkImpactText, NO_LINK_IMPACT } from "../lib/linkImpact";
 import { descendantImpact, pageHierarchy } from "../lib/visibility";
 import { visibilityLabel } from "../routes/PagesPage";
 import { Field, Mono, Muted, Row, StatusChip } from "./ui";
@@ -83,6 +84,8 @@ export function PublishPanel({ page, dirty, ensureVersion }: { page: PageDetail;
   const { parent, descendants } = useMemo(() => pageHierarchy(structure.data, page.id), [structure.data, page.id]);
   const canPick = (v: PublishVisibility) => isWithinParent(v, parent?.visibility ?? null);
   const parentReason = parent ? `親ページが${visibilityLabel[parent.visibility]}のため` : "";
+  /** 確認の前に、切れるリンク元を調べている（そのあいだは、もう一度押せないようにする） */
+  const [checking, setChecking] = useState(false);
   const visibility: PublishVisibility = canPick(picked) ? picked : "unlisted";
   const blockedByParent = !canPick("unlisted");
   const impact = descendantImpact(descendants, visibility);
@@ -120,6 +123,19 @@ export function PublishPanel({ page, dirty, ensureVersion }: { page: PageDetail;
     },
     pickedKind,
   );
+
+  /** 公開から狭めると、公開サイトで切れるリンク元。公開中のページを狭めないなら、調べずに「無い」とする */
+  const linkImpactOf = async (to: "private" | "unlisted", withDescendants: boolean) => {
+    const narrowsPublic =
+      (published && page.visibility === "public") || (withDescendants && descendants.some((d) => d.published && d.visibility === "public"));
+    if (!narrowsPublic) return NO_LINK_IMPACT;
+    setChecking(true);
+    try {
+      return await checkLinkImpact(page.id, { to, descendants: withDescendants });
+    } finally {
+      setChecking(false);
+    }
+  };
 
   // 公開範囲は、今すぐの公開にも、公開の予約にも使う。どちらのタブでも選べるようにする
   const visibilitySelect = (sx: object, label?: string) => (
@@ -197,14 +213,24 @@ export function PublishPanel({ page, dirty, ensureVersion }: { page: PageDetail;
                   <Button
                     variant="contained"
                     size="medium"
-                    disabled={action.isPending || blockedByParent || blockedByDescendants}
+                    disabled={action.isPending || checking || blockedByParent || blockedByDescendants}
                     onClick={async () => {
+                      const links = visibility === "unlisted" ? linkImpactText(await linkImpactOf("unlisted", applyToDescendants)) : "";
                       if (applyToDescendants && impact.changed > 0) {
                         const ok = await confirmDialog({
                           title: "配下のページもまとめて変えますか？",
-                          body: `このページと、配下の公開中のページ ${impact.changed} 件を「${visibilityLabel[visibility]}」にします。まだ公開していない配下のページは非公開のままです。あとから、それぞれのページで個別に変えられます。`,
+                          body: `このページと、配下の公開中のページ ${impact.changed} 件を「${visibilityLabel[visibility]}」にします。まだ公開していない配下のページは非公開のままです。あとから、それぞれのページで個別に変えられます。${links}`,
                           confirmLabel: `${impact.changed + 1} 件を${visibilityLabel[visibility]}にする`,
                           cancelLabel: "やめる",
+                        });
+                        if (!ok) return;
+                      } else if (links) {
+                        // 公開から限定公開へ狭めると切れるリンクがある（か、確かめられなかった）ときだけ、確かめる
+                        const ok = await confirmDialog({
+                          title: "このページを限定公開にしますか？",
+                          body: `URLを知る人だけが見られるページになります（反映は数分後、ビルドのあとです）。${links}`,
+                          confirmLabel: "限定公開にする",
+                          cancelLabel: "公開したままにする",
                         });
                         if (!ok) return;
                       }
@@ -267,14 +293,16 @@ export function PublishPanel({ page, dirty, ensureVersion }: { page: PageDetail;
               <Row>
                 <Button
                   variant="outlined"
-                  disabled={action.isPending}
+                  disabled={action.isPending || checking}
                   onClick={async () => {
+                    const links = linkImpactText(await linkImpactOf("private", publishedDescendants > 0));
                     // 配下に公開中のページがあれば、まとめて非公開にする（配下は親より広くできないため）
                     const ok = await confirmDialog({
                       title: publishedDescendants > 0 ? "このページと配下のページを非公開にしますか？" : "このページを非公開にしますか？",
                       body:
                         (publishedDescendants > 0 ? `配下の公開中のページ ${publishedDescendants} 件も、まとめて非公開になります。` : "") +
-                        "公開サイトから見られなくなります（反映は数分後、ビルドのあとです）。あとでもう一度公開できます。",
+                        "公開サイトから見られなくなります（反映は数分後、ビルドのあとです）。あとでもう一度公開できます。" +
+                        links,
                       confirmLabel: publishedDescendants > 0 ? `${publishedDescendants + 1} 件を非公開にする` : "非公開にする",
                       cancelLabel: "公開したままにする",
                     });

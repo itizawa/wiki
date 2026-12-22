@@ -5,6 +5,7 @@ import { useRef } from "react";
 import { confirmDialog } from "../components/ConfirmDialog";
 import { showToast } from "../components/Toast";
 import { api } from "./api";
+import { checkLinkImpact, linkImpactText } from "./linkImpact";
 import { pageLink, screenLink, useRefreshWikis } from "./wiki";
 
 /** ゴミ箱に入れたページ。編集画面が、消したあとの移動で「下書きを保存できていません」と確かめないための目印。 */
@@ -71,15 +72,15 @@ export function useDeletePage(options: { onLeave?: () => void; onError?: (err: E
         // 先に移ってから取り直す（消したページの取り直しが 404 にならないように）。消したページのキャッシュは捨てる
         await navigate(screenLink("/w/$wikiKey/pages"));
         for (const id of pageIds) {
-          for (const key of ["page", "draft", "versions", "version", "edit-requests"]) qc.removeQueries({ queryKey: [key, id] });
+          for (const key of ["page", "draft", "versions", "version", "edit-requests", "backlinks"]) qc.removeQueries({ queryKey: [key, id] });
         }
-        for (const key of ["structure", "pages", "search", "stars", "trash", "schedule"]) {
+        for (const key of ["structure", "pages", "search", "stars", "trash", "schedule", "backlinks"]) {
           void qc.invalidateQueries({ queryKey: [key] });
         }
         latest.current.options.onLeave?.();
         return;
       }
-      await Promise.all(["structure", "pages", "search", "stars", "trash", "schedule"].map((key) => qc.invalidateQueries({ queryKey: [key] })));
+      await Promise.all(["structure", "pages", "search", "stars", "trash", "schedule", "backlinks"].map((key) => qc.invalidateQueries({ queryKey: [key] })));
       afterRemoved?.();
     },
     onError: (err) => {
@@ -92,7 +93,11 @@ export function useDeletePage(options: { onLeave?: () => void; onError?: (err: E
   const confirmAndDelete = async (page: PageToDelete, afterRemoved?: () => void) => {
     // 配下のページもいっしょにゴミ箱に入るので、何ページあるかを最新のツリーから数える
     // 取ったばかりのツリーがあっても、取り直す（staleTime: 0）
-    const structure = await qc.fetchQuery({ queryKey: ["structure"], queryFn: api.structure, staleTime: 0 }).catch(() => null);
+    const [structure, impact] = await Promise.all([
+      qc.fetchQuery({ queryKey: ["structure"], queryFn: api.structure, staleTime: 0 }).catch(() => null),
+      // 公開サイトで切れるリンク。調べられなくても、ゴミ箱に入れる操作は止めない
+      checkLinkImpact(page.id, { to: "private", descendants: true }),
+    ]);
     const descendants = descendantPageIds(structure?.trees[0]?.nodes ?? [], page.id);
     const current = structure?.pages[page.id] ?? page;
     const published = (current.publishedVersionId ? 1 : 0) + descendants.filter((id) => structure?.pages[id]?.publishedVersionId).length;
@@ -107,7 +112,8 @@ export function useDeletePage(options: { onLeave?: () => void; onError?: (err: E
         "あとで「ゴミ箱」から元に戻せます（非公開のページとして戻り、公開と予約は戻りません）。",
       ]
         .filter(Boolean)
-        .join(""),
+        // 公開中のページが無いと分かっていれば、切れるリンクも無い
+        .join("") + (published > 0 || structure === null ? linkImpactText(impact) : ""),
       confirmLabel: "ゴミ箱に入れる",
       cancelLabel: "ゴミ箱に入れない",
       // ゴミ箱から戻せるが、公開は戻らないので、公開中のページを含むときだけ赤にする

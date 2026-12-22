@@ -9,7 +9,7 @@ import { useSyncExternalStore } from "react";
 export type ConfirmOptions = {
   /** 何を確かめているか（問いかけの形で） */
   title: string;
-  /** 実行すると何が起きるか */
+  /** 実行すると何が起きるか。改行はそのまま出す */
   body?: string;
   /** 実行するボタン。「OK」「はい」ではなく、起きることを動詞で書く */
   confirmLabel: string;
@@ -63,7 +63,7 @@ export function ConfirmHost() {
       <DialogTitle id="confirm-title" sx={{ overflowWrap: "anywhere" }}>{shown?.title}</DialogTitle>
       {shown?.body && (
         <DialogContent>
-          <DialogContentText sx={{ overflowWrap: "anywhere" }}>{shown.body}</DialogContentText>
+          <DialogContentText sx={{ overflowWrap: "anywhere", whiteSpace: "pre-line" }}>{shown.body}</DialogContentText>
         </DialogContent>
       )}
       {/* 取り返しのつかない操作のボタンは、やめるボタンから離して置く */}
