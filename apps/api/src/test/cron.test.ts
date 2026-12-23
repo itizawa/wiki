@@ -80,6 +80,19 @@ describe("marks for the cron worker", () => {
     expect(kv.puts).toEqual([]);
   });
 
+  it("marks the drafts of a page restored from the trash, even when it was never published (no publish event is recorded)", async () => {
+    const kv = fakeKv();
+    ctx = await setup({ cronMarks: kv.store });
+    const page = await newPage("A");
+    expect((await saveDraft(page, "途中")).status).toBe(200);
+    expect((await ctx.call("DELETE", `${W}/pages/${page.id}`)).status).toBe(200);
+    // ゴミ箱にあるあいだに Cron が動き、印が消えた
+    kv.data.clear();
+    expect((await ctx.call("POST", `${W}/pages/${page.id}/restore`, {})).status).toBe(200);
+    expect(kv.at("build")).toBeNull();
+    expect(kv.at("drafts")).toBeLessThanOrEqual(Date.now());
+  });
+
   it("marks the time of the next scheduled action when one is added or moved", async () => {
     const kv = fakeKv();
     ctx = await setup({ cronMarks: kv.store });

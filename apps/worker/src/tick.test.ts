@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { PRUNE_CRON } from "./prune";
 import { CRON_MARK_KEYS, CRON_RECHECK_KEY, tick, type CronMarkStore, type Env, type TickResult } from "./tick";
 
 const env: Env = {
@@ -66,9 +67,11 @@ function ran(r: TickResult) {
   return r;
 }
 
-// いまより先の時刻にしておく（印の時刻は、起きた時刻と予定の時刻の遅い方と比べる）。毎時0分ではない回
+// いまより先の時刻にしておく（印の時刻は、起きた時刻と予定の時刻の遅い方と比べる）。印に関係なく DB を見る回（6時間に1回）ではない
 const AT = new Date("2099-01-01T00:05:00.000Z");
 const minutes = (n: number) => new Date(AT.getTime() + n * 60_000);
+/** AT から、次に印に関係なく DB を見る回（06:00）までの分 */
+const CHECK = 355;
 
 describe("tick", () => {
   it("asks the API for one run, then triggers the deploy hook when a build is due", async () => {
@@ -222,17 +225,20 @@ describe("tick with marks in KV", () => {
     expect(kv.marks()).toEqual({ drafts: minutes(1).toISOString(), scheduled: minutes(60 * 24).toISOString() });
   });
 
-  it("looks at the DB once an hour even without a mark, on the run at minute 0", async () => {
+  it("looks at the DB every 6 hours even without a mark, including the hour of the daily pruning", async () => {
     const kv = fakeKv();
     const { impl, calls } = fakeFetch({ [TICK]: idle });
     const called: string[] = [];
-    // 00:05 から 01:00 までの 12 回
-    for (let i = 0; i < 12; i++) {
+    // 00:05 から次の日の 00:00 までの、1日ぶんの 288 回
+    for (let i = 0; i < 288; i++) {
       const before = calls.length;
       await tick({ ...env, CRON_MARKS: kv.store }, impl, minutes(i * 5));
       if (calls.length > before) called.push(minutes(i * 5).toISOString().slice(11, 16));
     }
-    expect(called).toEqual(["01:00"]);
+    expect(called).toEqual(["06:00", "12:00", "18:00", "00:00"]);
+    // 1日1回の間引き（DB を起こす）と同じ時刻に重ねて、起こす回数を増やさない
+    const [minute, hour] = PRUNE_CRON.split(" ");
+    expect(called).toContain(`${hour!.padStart(2, "0")}:${minute!.padStart(2, "0")}`);
   });
 
   it("calls the API when a mark is due, and rewrites the marks from what the API found in the DB", async () => {
@@ -264,11 +270,11 @@ describe("tick with marks in KV", () => {
     expect(kv.data.size).toBe(0);
   });
 
-  it("does not ask for another look after the hourly check, when it cleared nothing", async () => {
+  it("does not ask for another look after the periodic check, when it cleared nothing", async () => {
     const kv = fakeKv({ scheduled: minutes(600) });
     const { impl, calls } = fakeFetch({ [TICK]: { ...idle, next: { ...NO_NEXT, scheduled: minutes(600).toISOString() } } });
-    await tick({ ...env, CRON_MARKS: kv.store }, impl, minutes(55));
-    expect(await tick({ ...env, CRON_MARKS: kv.store }, impl, minutes(60))).toEqual({ skipped: true });
+    await tick({ ...env, CRON_MARKS: kv.store }, impl, minutes(CHECK));
+    expect(await tick({ ...env, CRON_MARKS: kv.store }, impl, minutes(CHECK + 5))).toEqual({ skipped: true });
     expect(calls).toHaveLength(1);
     expect(kv.puts).toEqual([]);
   });
@@ -319,15 +325,15 @@ describe("tick with marks in KV", () => {
     expect(kv.marks()).toEqual({ drafts: minutes(30).toISOString() });
   });
 
-  it("tries again 5 minutes later when the hourly check fails, instead of waiting an hour", async () => {
+  it("tries again 5 minutes later when the periodic check fails, instead of waiting 6 hours", async () => {
     const kv = fakeKv({ scheduled: minutes(600) });
-    const hour = minutes(55);
+    const check = minutes(CHECK);
     const failing = fakeFetch({}, [TICK]);
-    await expect(tick({ ...env, CRON_MARKS: kv.store }, failing.impl, hour)).rejects.toThrow();
-    expect(kv.marks()).toEqual({ drafts: hour.toISOString(), build: hour.toISOString(), workflow: hour.toISOString(), autoPublish: hour.toISOString(), scheduled: minutes(600).toISOString() });
+    await expect(tick({ ...env, CRON_MARKS: kv.store }, failing.impl, check)).rejects.toThrow();
+    expect(kv.marks()).toEqual({ drafts: check.toISOString(), build: check.toISOString(), workflow: check.toISOString(), autoPublish: check.toISOString(), scheduled: minutes(600).toISOString() });
 
     const { impl, calls } = fakeFetch({ [TICK]: idle });
-    await tick({ ...env, CRON_MARKS: kv.store }, impl, minutes(60));
+    await tick({ ...env, CRON_MARKS: kv.store }, impl, minutes(CHECK + 5));
     expect(calls.map((c) => c.url)).toEqual([TICK]);
     expect(kv.marks()).toEqual({ scheduled: minutes(600).toISOString() });
   });
@@ -354,7 +360,7 @@ describe("tick with marks in KV", () => {
     await expect(tick(withKv, first.impl, AT)).rejects.toThrow("deploy hook failed: 500");
     expect(kv.marks()).toEqual({ build: AT.toISOString() });
 
-    // 次の回（毎時0分ではない）も、印が残っているので API を呼ぶ。API は同じビルドを返す
+    // 次の回（6時間に1回の確認の回ではない）も、印が残っているので API を呼ぶ。API は同じビルドを返す
     const second = fakeFetch(build(2), [HOOK]);
     await expect(tick(withKv, second.impl, minutes(5))).rejects.toThrow("deploy hook failed: 500");
     expect(second.calls.map((c) => c.url)).toEqual([TICK, HOOK]);
