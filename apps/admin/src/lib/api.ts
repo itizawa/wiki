@@ -1,6 +1,7 @@
 import type {
   AcceptEditRequestResult,
   AnalyticsDays,
+  BacklinkList,
   CostsReport,
   AppliedEditRequests,
   CreatedEditRequest,
@@ -16,6 +17,7 @@ import type {
   AuditLogPage,
   Invite,
   InviteInfo,
+  LinkImpact,
   LinkPreview,
   Me,
   Member,
@@ -276,6 +278,11 @@ export const api = {
   deletePageAudio: (pageId: string, id: string) => request<{ ok: true }>("DELETE", w(`/pages/${pageId}/audio/${id}`)),
   /** 音声を再生する URL（管理画面にログインしている Cookie で取り出す） */
   pageAudioUrl: (pageId: string, id: string) => `/api${w(`/pages/${pageId}/audio/${id}`)}`,
+  /** このページにリンクしているページ（最新の版の本文から） */
+  listBacklinks: (id: string) => request<BacklinkList>("GET", w(`/pages/${id}/backlinks`)),
+  /** ページ（descendants なら配下も）を to にすると、公開サイトでリンクが切れるリンク元。ゴミ箱に入れるときは private */
+  linkImpact: (id: string, input: { to: "private" | "unlisted"; descendants: boolean }) =>
+    request<LinkImpact>("GET", w(`/pages/${id}/link-impact${query({ to: input.to, descendants: input.descendants ? "true" : null })}`)),
   /** ゴミ箱に入れる（配下のページもいっしょに入る） */
   deletePage: (id: string) => request<{ ok: true; trashedPages: number }>("DELETE", w(`/pages/${id}`)),
   /** ゴミ箱の一覧。削除で選んだページごとに1行、新しい順 */

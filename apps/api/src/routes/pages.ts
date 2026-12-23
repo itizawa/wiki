@@ -3,8 +3,11 @@ import {
   newPageId,
   savePageDraftInput,
   savePageInput,
+  wikiOrigin,
   setPageIconInput,
   setPageCoverInput,
+  type BacklinkList,
+  type LinkImpact,
   type PageDetail,
   type PageTag,
   type PageDraft,
@@ -22,6 +25,7 @@ import { deleteAudioObjects, removeAudioRowsOfPages } from "../audio/service";
 import type { Db } from "../db/client";
 import { editRequestComments, editRequestItems, editRequests, oauthClients, oauthGrants, pageDrafts, pageLinks, pageRatings, pages, pageSearch, pageStars, pageTags, pageVersions, scheduledActions, users, wikiTags } from "../db/schema";
 import { createVersion, DRAFT_IDLE_MS, DRAFT_MAX_AGE_MS, isOwnAutoVersion, ownDraft, replaceLinks, syncPageSearch } from "../pages/versions";
+import { linkImpact, listBacklinks } from "../pages/links";
 import { markCronWork } from "../cron/marks";
 import { descendantIds, indexNodes } from "../publishing/hierarchy";
 import { recordPublishEvent, recordPublishEvents } from "../publishing/service";
@@ -599,6 +603,28 @@ export const pageRoutes = new Hono<AppEnv>()
     const { cover } = await parseJson(c, setPageCoverInput);
     await db.transaction((tx) => setPageCover(tx, wikiId, id, cover));
     return c.json(await getDetail(db, wikiId, id));
+  })
+  // このページにリンクしているページ（最新の版の本文から）
+  .get("/:id/backlinks", async (c) => {
+    const { db } = c.get("deps");
+    const wikiId = c.get("wiki").id;
+    const id = c.req.param("id");
+    await findLivePage(db, wikiId, id);
+    return c.json({ pages: await listBacklinks(db, wikiId, id) } satisfies BacklinkList);
+  })
+  // 削除・非公開化（?to=private。既定）や、限定公開に狭める（?to=unlisted）と、公開サイトでリンクが切れるリンク元。
+  // ?descendants=true なら、配下のページもまとめて変えるとして調べる
+  .get("/:id/link-impact", async (c) => {
+    const { db, config } = c.get("deps");
+    const wiki = c.get("wiki");
+    const id = c.req.param("id");
+    const to = c.req.query("to") ?? "private";
+    if (to !== "private" && to !== "unlisted") throw new HttpError(400, "invalid_to", "to must be private or unlisted");
+    await findLivePage(db, wiki.id, id);
+    const origin = wikiOrigin(wiki.key, config.siteBaseDomain);
+    return c.json(
+      (await linkImpact(db, { id: wiki.id, home: wiki.home, origin }, id, { descendants: c.req.query("descendants") === "true", to })) satisfies LinkImpact,
+    );
   })
   .get("/:id/draft", async (c) => {
     const { db } = c.get("deps");
