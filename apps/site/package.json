@@ -5,8 +5,9 @@
   "type": "module",
   "scripts": {
     "dev": "astro dev",
-    "build": "node scripts/fetch-manifest.mjs && astro build && node scripts/pagefind.mjs && node scripts/csp.mjs",
-    "build:sample": "MANIFEST_PATH=fixtures/manifest.sample.json pnpm build && node scripts/verify-build.mjs",
+    "build": "pnpm build:pages && node scripts/layout.mjs",
+    "build:pages": "node scripts/fetch-manifest.mjs && astro build && node scripts/pagefind.mjs && node scripts/csp.mjs",
+    "build:sample": "export MANIFEST_PATH=fixtures/manifest.sample.json && pnpm build:pages && node scripts/verify-build.mjs && node scripts/layout.mjs && node scripts/verify-layout.mjs",
     "deploy": "wrangler deploy",
     "preview": "wrangler dev",
     "typecheck": "astro check && tsc -p tsconfig.worker.json",

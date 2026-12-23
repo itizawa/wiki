@@ -111,7 +111,20 @@ describe("page ratings by site readers", () => {
     expect(refused.status).toBe(429);
     expect(refused.headers.get("retry-after")).toBe("60");
     expect((await rate(pageId, 4, BOB, { "cf-connecting-ip": "203.0.113.2" })).status).toBe(200);
-    // 読むだけなら数えない
+    // 読むほうは別に数える
     expect((await reader("GET", ratingPath(pageId), undefined, { "cf-connecting-ip": "203.0.113.1" })).status).toBe(200);
+  });
+
+  it("limits reading per client address before touching the database", async () => {
+    const ratingRead = fakeRateLimiter(1);
+    ctx = await setup({ rateLimits: { ratingRead } });
+    const pageId = await publishedPage();
+    const read = (ip: string, id = pageId) => reader("GET", ratingPath(id), undefined, { "cf-connecting-ip": ip });
+    expect((await read("203.0.113.1")).status).toBe(200);
+    // 無いページでも 404 にならず 429（DB を引く前に止めている）
+    const refused = await read("203.0.113.1", "zzzzzzzzzz");
+    expect(refused.status).toBe(429);
+    expect(refused.headers.get("retry-after")).toBe("60");
+    expect((await read("203.0.113.2")).status).toBe(200);
   });
 });
