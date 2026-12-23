@@ -1,11 +1,13 @@
 import type {
   AcceptEditRequestResult,
   AnalyticsDays,
+  BacklinkList,
   CostsReport,
   AppliedEditRequests,
   CreatedEditRequest,
   CreateEditRequestInput,
   EditRequestComment,
+  ExportPageList,
   EditRequestCount,
   EditRequestList,
   EditRequestListStatus,
@@ -16,6 +18,7 @@ import type {
   AuditLogPage,
   Invite,
   InviteInfo,
+  LinkImpact,
   LinkPreview,
   Me,
   Member,
@@ -111,12 +114,13 @@ function apiError(res: Response, data: any): ApiError {
   return new ApiError(res.status, err.code ?? "error", err.message ?? res.statusText, err.details);
 }
 
-async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+async function request<T>(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
   const res = await fetch(`/api${path}`, {
     method,
     credentials: "same-origin",
     headers: body === undefined ? {} : { "content-type": "application/json" },
     body: body === undefined ? undefined : JSON.stringify(body),
+    signal,
   });
   const text = await res.text();
   const data = text ? JSON.parse(text) : null;
@@ -222,6 +226,12 @@ export const api = {
       w(`/pages${query({ limit: String(input.limit), q: input.q, cursor: input.cursor, published: input.unpublished ? "false" : undefined, tag: csv(input.tag), order: input.order })}`),
     );
   },
+  /**
+   * wiki 全体の書き出し：ページの本文を続きから取る（管理者だけ）。cursor なしで始めると、監査ログに残る。
+   * 書き出しの途中で別の wiki を開いても混ざらないよう、どの wiki かを key で渡す
+   */
+  exportPages: (key: string, cursor: string | null, signal?: AbortSignal) =>
+    request<ExportPageList>("GET", `/admin/w/${encodeURIComponent(key)}/export/pages${query({ cursor })}`, undefined, signal),
   /** 外部の URL の OGP（API が代わりに取る）。取れなければ `preview: null`。取りにいけない URL（http・内部 IP など）は 400 */
   linkPreview: (url: string) => request<{ preview: LinkPreview | null }>("GET", w(`/link-preview?url=${encodeURIComponent(url)}`)),
   /** タイトルと本文の検索。語が無ければ、最近更新したページ */
@@ -276,6 +286,11 @@ export const api = {
   deletePageAudio: (pageId: string, id: string) => request<{ ok: true }>("DELETE", w(`/pages/${pageId}/audio/${id}`)),
   /** 音声を再生する URL（管理画面にログインしている Cookie で取り出す） */
   pageAudioUrl: (pageId: string, id: string) => `/api${w(`/pages/${pageId}/audio/${id}`)}`,
+  /** このページにリンクしているページ（最新の版の本文から） */
+  listBacklinks: (id: string) => request<BacklinkList>("GET", w(`/pages/${id}/backlinks`)),
+  /** ページ（descendants なら配下も）を to にすると、公開サイトでリンクが切れるリンク元。ゴミ箱に入れるときは private */
+  linkImpact: (id: string, input: { to: "private" | "unlisted"; descendants: boolean }) =>
+    request<LinkImpact>("GET", w(`/pages/${id}/link-impact${query({ to: input.to, descendants: input.descendants ? "true" : null })}`)),
   /** ゴミ箱に入れる（配下のページもいっしょに入る） */
   deletePage: (id: string) => request<{ ok: true; trashedPages: number }>("DELETE", w(`/pages/${id}`)),
   /** ゴミ箱の一覧。削除で選んだページごとに1行、新しい順 */
@@ -510,6 +525,7 @@ const MESSAGES: Record<string, string> = {
   cycle: "自分自身や子孫の下には移動できません。",
   x_not_configured: "この管理画面には、X の開発者アプリの設定がまだ登録されていないため、X と連携できません。",
   x_reauth_required: "X との連携が切れています（X の側で連携を外したか、許可の期限が切れました）。「X と連携し直す」から、もう一度許可してください。",
+  rate_limited: "短い時間に何度も送られたため、受け付けを止めています。1 分ほど待ってから、もう一度お試しください。",
   x_rate_limited: "X のポストの回数の上限に達しました。時間をおいて、もう一度お試しください。",
   x_payment_required: "X の API の利用残高が足りません。X の開発者ポータルでクレジットを購入してから、もう一度お試しください。",
   tag_exists: "この名前のタグは、すでにあります。別の名前にしてください（大文字と小文字は区別されます）。",

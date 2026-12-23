@@ -13,3 +13,14 @@ export function markdownFileName(title: string): string {
     .slice(0, 80);
   return `${base || "無題"}.md`;
 }
+
+/** ブラウザに、ファイルとしてダウンロードさせる。 */
+export function downloadBlob(blob: Blob, name: string): void {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = name;
+  a.click();
+  // すぐに消すと、大きなファイルで保存が始まる前に無くなるブラウザがある
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+}

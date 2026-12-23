@@ -26,6 +26,8 @@ export type WorkerEnv = {
   MCP_LIMITER?: RateLimiter;
   LINK_PREVIEW_LIMITER?: RateLimiter;
   RATING_LIMITER?: RateLimiter;
+  RATING_READ_LIMITER?: RateLimiter;
+  INVITE_LIMITER?: RateLimiter;
   TRANSCRIBE_LIMITER?: RateLimiter;
   /** Workers AI（wrangler.toml の [ai]）。音声入力の書き起こしに使う。無ければ音声入力は使えない */
   AI?: AiBinding;
@@ -96,7 +98,7 @@ export function createWorker(connect: Connect) {
       const { db, close } = connect(env);
       // 応答のあとも続ける処理（ワークフローの実行）。DB の接続は、それが終わってから閉じる
       const deferred: Promise<unknown>[] = [];
-      const rateLimits = { oauthRegister: env.OAUTH_REGISTER_LIMITER, oauth: env.OAUTH_LIMITER, mcp: env.MCP_LIMITER, linkPreview: env.LINK_PREVIEW_LIMITER, rating: env.RATING_LIMITER, transcribe: env.TRANSCRIBE_LIMITER };
+      const rateLimits = { oauthRegister: env.OAUTH_REGISTER_LIMITER, oauth: env.OAUTH_LIMITER, mcp: env.MCP_LIMITER, linkPreview: env.LINK_PREVIEW_LIMITER, rating: env.RATING_LIMITER, ratingRead: env.RATING_READ_LIMITER, invite: env.INVITE_LIMITER, transcribe: env.TRANSCRIBE_LIMITER };
       try {
         const res = await createApp({
           db,

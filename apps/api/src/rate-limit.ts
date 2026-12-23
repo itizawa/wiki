@@ -21,6 +21,10 @@ export type RateLimiters = {
   transcribe?: RateLimiter;
   /** `PUT /public/w/{key}/pages/{id}/rating`（公開サイトの読者の評価） */
   rating?: RateLimiter;
+  /** `GET /public/w/{key}/pages/{id}/rating`（評価の集計を読む） */
+  ratingRead?: RateLimiter;
+  /** `POST /invites/inspect`（招待リンクの確認） */
+  invite?: RateLimiter;
 };
 
 /** wrangler.toml の `simple.period`（秒）。429 の `Retry-After` に入れる */

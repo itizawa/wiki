@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { applyRating, fetchRating, RATER_KEY, raterId, sendRating } from "./rating";
+import { applyRating, fetchRating, RATER_KEY, raterId, savedScore, saveScore, sendRating } from "./rating";
 
 const ID = "8f14e45f-ceea-467a-9575-3f4e2b0c8a11";
 const summary = { counts: [0, 0, 0, 0, 1], total: 1, average: 5, mine: 5 };
@@ -32,13 +32,25 @@ describe("raterId", () => {
   });
 });
 
+describe("savedScore / saveScore", () => {
+  it("remembers my score per page, and ignores broken values and missing storage", () => {
+    const storage = memoryStorage({ "wiki.rating.brokenpage": "9" });
+    saveScore(storage, "abcdefghij", 4);
+    expect(savedScore(storage, "abcdefghij")).toBe(4);
+    expect(savedScore(storage, "otherpages")).toBeNull();
+    expect(savedScore(storage, "brokenpage")).toBeNull();
+    expect(savedScore(undefined, "abcdefghij")).toBeNull();
+    expect(() => saveScore(undefined, "abcdefghij", 4)).not.toThrow();
+  });
+});
+
 describe("fetchRating / sendRating", () => {
-  it("reads the summary for this reader, and hides the section on 404 or network errors", async () => {
-    const ok = vi.fn(async () => Response.json(summary));
-    expect(await fetchRating(ok as unknown as typeof fetch, "abcdefghij", ID)).toEqual(summary);
-    expect(ok).toHaveBeenCalledWith(`/api/ratings/abcdefghij?rater=${ID}`, expect.anything());
-    expect(await fetchRating((async () => new Response("", { status: 404 })) as unknown as typeof fetch, "abcdefghij", ID)).toBeNull();
-    expect(await fetchRating((async () => Promise.reject(new Error("offline"))) as unknown as typeof fetch, "abcdefghij", ID)).toBeNull();
+  it("reads the summary and adds this reader's own score, and hides the section on 404 or network errors", async () => {
+    const ok = vi.fn(async () => Response.json({ ...summary, mine: null }));
+    expect(await fetchRating(ok as unknown as typeof fetch, "abcdefghij", 5)).toEqual(summary);
+    expect(ok).toHaveBeenCalledWith("/api/ratings/abcdefghij", expect.anything());
+    expect(await fetchRating((async () => new Response("", { status: 404 })) as unknown as typeof fetch, "abcdefghij", null)).toBeNull();
+    expect(await fetchRating((async () => Promise.reject(new Error("offline"))) as unknown as typeof fetch, "abcdefghij", null)).toBeNull();
   });
 
   it("sends the score with the reader id, and explains a rate limit", async () => {

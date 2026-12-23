@@ -15,27 +15,31 @@ pnpm build:sample   # fixtures/manifest.sample.json でビルドし、scripts/ve
 2. Workers Builds の、`main` 以外のブランチのビルド（プレビュー。`WORKERS_CI_BRANCH` が `main` でない）なら、サンプルデータ（`fixtures/manifest.sample.json`）。**`EXPORT_TOKEN` が渡っていても、API は呼ばない**（プレビューの URL に、本番の限定公開の内容を残さないため）
 3. それ以外（本番のビルド、手元）は、API の `/export/public`。`API_ORIGIN` か `EXPORT_TOKEN` が無ければ失敗する（本番がサンプルデータで出ることは無い）
 
-1回のビルドで全 wiki のぶんを作る。ページはすべて `src/pages/[wiki]/` の下にあり、wiki ごとのディレクトリに出力する。
+1回のビルドで全 wiki のぶんを作る。ページはすべて `src/pages/[wiki]/` の下にあり、いったん wiki ごとのディレクトリ（`dist/{key}/`）に出力したあと、最後に `scripts/layout.mjs` が次の形に並べ直す。
 
 ```
 dist/
-  _astro/ favicon.svg     どの wiki にも共通のファイル
-  {key}/                  wiki 1つ分（index.html, p/, t/, u/, search.html, feed.xml, sitemap.xml, robots.txt, ads.txt, 404.html,
-                          nav.{hash}.json, page-routes.json, pagefind/）
+  _astro/ covers/ favicon.svg   どの wiki にも共通のファイル
+  p/{id}.html                   全 wiki の公開中の記事
+  nav.{hash}.json               wiki ごとのツリーナビの全体
+  _wiki/{key}/                  wiki 1つ分の残り（index.html, u/, search.html, feed.xml, sitemap.xml, robots.txt, ads.txt, 404.html,
+                                page-routes.json, pagefind/）
 ```
 
-`worker/index.ts` が `Host` のサブドメイン（`{key}.{SITE_BASE_DOMAIN}`）から wiki を決め、その wiki のディレクトリから返す。アセットより先に Worker を通す（`run_worker_first`）ので、パスを直接指定してもほかの wiki のディレクトリは開けない。知らないサブドメイン、アーカイブ中の wiki、公開サイトを非公開にしている wiki（`wikis.site_public` が false。API が `/export/public` のマニフェストに入れない）は、ディレクトリが無いので 404 になる。非公開の間も、各ページの公開範囲は変わらず、公開に戻して次のビルドが終われば元のとおりに出る。
+**`_wiki/` の外にあるファイルは、Worker を通さずに静的アセットから返る。** Worker の呼び出しは無料プランで1日10万回まで（アカウント全体）だが、Worker を通さない静的アセットは数えられず、上限も無い。記事を読むだけなら Worker を使わないので、アクセスが急に増えても、上限に達しても、記事は読める（docs/operations.md の「無料プランの上限と大量アクセス」）。
 
-Worker を通さないのは `/_astro/*` だけ（`wrangler.toml` の `run_worker_first = ["/*", "!/_astro/*"]`）。どの wiki にも共通で、名前にハッシュが入るので、静的アセットからそのまま返し、ブラウザに1年キャッシュさせる。Worker の呼び出しにも数えられない。
+ファイルの無いパスと `_wiki/` は `worker/index.ts` に渡る。Worker は `Host` のサブドメイン（`{key}.{SITE_BASE_DOMAIN}`）から wiki を決め、`_wiki/{key}/` の下から返す。`/_wiki/*` は必ず Worker を通す（`wrangler.toml` の `run_worker_first`）ので、パスを直接指定してもほかの wiki のディレクトリは開けない。知らないサブドメイン、アーカイブ中の wiki、公開サイトを非公開にしている wiki（`wikis.site_public` が false。API が `/export/public` のマニフェストに入れない）は、ディレクトリが無いので 404 になる。非公開の間も、各ページの公開範囲は変わらず、公開に戻して次のビルドが終われば元のとおりに出る。
 
-- Worker を通さないパスは、どの wiki のサブドメインからも同じものが読める。`/_astro/` に wiki ごとの内容（限定公開を含む）が出ていないことは、`build:sample` の検査が確かめる。wiki ごとの内容を `/_astro/` に出すような変更（ページの内容をスクリプトに埋め込んで別ファイルに出す、など）をしない
-- `favicon.svg` も共通だが、Worker を通したままにしている。ゾーンのルートは管理画面（`wiki-admin`）のホストにも当たり、管理画面にも `/favicon.svg` があるため（通さなくすると、管理画面にこちらのファイルが返る）
+- 直下のファイルは、どの wiki のサブドメインからも同じものが読める。そのため、公開中の記事の URL（`/p/{id}`）は、別の wiki のサブドメインで開いても同じ記事が出る（canonical は、その記事の wiki を指す）。限定公開の内容は直下に出さない。`_astro/` に wiki ごとの内容が無いことは `scripts/verify-build.mjs` が、直下の全体は `scripts/verify-layout.mjs` が確かめる（`build:sample`）
+- ゾーンのルートは管理画面（`wiki-admin`）のホストにも当たるので、管理画面にもあるパス（`/favicon.svg` と `/covers/*`）は、管理画面と同じ中身にしておく（これも `verify-layout.mjs` が確かめる）
+- Worker を通らないぶんのセキュリティヘッダーは、`layout.mjs` が `_headers` に書く。値は Worker と共通（`worker/headers.ts`）
 
 キャッシュ（`Cache-Control`）は次のとおり。HTML には付けない（公開・非公開がすぐ反映されなくなる）。
 
 | パス | `Cache-Control` | 付ける場所 |
 |---|---|---|
 | `/_astro/*` | `public, max-age=31536000, immutable` | `_headers`（`src/integrations/public-files.mjs`）。Worker を通らないので、ここでしか付けられない |
+| `/nav.{hash}.json` | 同上 | `_headers`（`scripts/layout.mjs`） |
 | `/pagefind/fragment/*` `/pagefind/index/*`（名前にハッシュが入る、検索の索引の断片） | 同上 | `worker/index.ts`。見つかったときだけ付ける（`_headers` に書くと、無いファイルの 404 にも付く） |
 | `/images/{name}` | 同上 | `worker/index.ts`。エッジのキャッシュ（`caches.default`）にも入れる |
 | ほか（HTML、`pagefind.js`、`feed.xml` など） | 静的アセットの既定（`public, max-age=0, must-revalidate`） | — |
@@ -115,10 +119,10 @@ wiki ごとのサブドメイン（`https://{key}.hatchery-works.com`）の下�
 記事のページ（`/p/`）の HTML には、ツリーのうち最初の表示に出る分だけを入れる。ツリー全体を全ページに入れると、ページの大きさがページ数に比例し、出力の合計がページ数の2乗で増えるため。
 
 - HTML に入れる分（`src/lib/nav.ts` の `initialNavItems`）：最上位とその子、現在地までの祖先とその兄弟、現在地の子。これは、ツリーナビが最初に開いて見せる範囲と同じ。閉じている枝の子は入れず、「子がある」という印（`more`）だけを付ける
-- ツリー全体は、wiki ごとに1つの JSON（`dist/{key}/nav.{hash}.json`、URL は `/nav.{hash}.json`。`src/pages/[wiki]/nav.[hash].json.ts`）に出す。形は `{ "trees": { "{treeKey}": NavItem[] } }` で、`NavItem` は `{ nodeId, title, icon, href, children }`
+- ツリー全体は、wiki ごとに1つの JSON（`/nav.{hash}.json`。`src/pages/[wiki]/nav.[hash].json.ts`）に出す。形は `{ "trees": { "{treeKey}": NavItem[] } }` で、`NavItem` は `{ nodeId, title, icon, href, children }`
   - 入るのは公開ツリー（マニフェストの `trees`。API が公開ページだけに絞ったもの）だけ。限定公開・非公開のページは、題名も id も入らない
-  - Worker が `Host` から wiki を決めて返すので、ほかの wiki のツリーは開けない
-  - 名前の `{hash}` は中身の SHA-256 の先頭16文字（`src/lib/manifest.ts` の `navFile`）。記事のページの HTML が、その名前を参照する。中身が変われば名前も変わるので、Worker が `Cache-Control: public, max-age=31536000, immutable` を付け（見つかったときだけ。`worker/index.ts`）、ブラウザは2ページ目から読みに行かない（Worker の呼び出しが、記事を開くたびに1回減る）。ツリーが変わったあとに開いた記事は、新しい名前を読む
+  - Worker を通さずに返す。公開ページの題名と id だけなので、どのサブドメインから読めてもよい
+  - 名前の `{hash}` は中身の SHA-256 の先頭16文字（`src/lib/manifest.ts` の `navFile`）。記事のページの HTML が、その名前を参照する。中身が変われば名前も変わるので、`_headers` で `Cache-Control: public, max-age=31536000, immutable` を付け、ブラウザは2ページ目から読みに行かない。ツリーが変わったあとに開いた記事は、新しい名前を読む
 - ツリーナビ（`src/components/TreeNav.tsx`）は、動き出したあと（`client:idle`）に `/nav.{hash}.json` を読み、届いたら中身を入れ替える。開閉の状態はそのまま残る
   - 読み込む前・JavaScript が動かないとき：HTML に入れた分がそのまま出る（今までの最初の表示と同じ）
   - 読み込みが終わる前に閉じている枝を開いたとき：その枝の下に「読み込み中…」を出し、届いたら中身に変わる

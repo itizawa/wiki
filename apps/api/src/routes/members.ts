@@ -15,6 +15,7 @@ import {
   revokeInvite,
   setOwner,
 } from "../users/service";
+import { RATE_LIMIT_PERIOD_SEC, withinRateLimit } from "../rate-limit";
 import { parseJson } from "../validation";
 import { auditActor } from "../audit/service";
 import { requireWikiAdmin } from "./wikis";
@@ -60,10 +61,13 @@ export const inviteAdminRoutes = new Hono<AppEnv>()
 
 /**
  * /invites：招待リンクを開いた人向け。ログインしていなくても中身は見られる。
- * リンクの値は、アクセスログに残らないように本文で受け取る。
+ * リンクの値は、アクセスログに残らないように本文で受け取る。ログインせずに DB を引けるので、先に接続元ごとに回数を数える。
  */
 export const inviteRoutes = new Hono<AppEnv>()
   .post("/inspect", async (c) => {
+    if (!(await withinRateLimit(c, "invite"))) {
+      return c.json({ error: { code: "rate_limited", message: "too many requests" } }, 429, { "retry-after": String(RATE_LIMIT_PERIOD_SEC) });
+    }
     const { token } = await parseJson(c, inviteTokenInput);
     const viewer = await currentUser(c);
     return c.json(await inspectInvite(c.get("deps").db, token, viewer));

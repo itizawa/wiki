@@ -1,4 +1,4 @@
-import { type RatingSummary, summarizeRatings } from "@wiki/shared";
+import { RATING_MAX, type RatingSummary, summarizeRatings } from "@wiki/shared";
 
 /** 読者の ID を覚えておく localStorage のキー。どの wiki でも同じ ID を使う（wiki はサブドメインごとに別のオリジンなので、実際は wiki ごと） */
 export const RATER_KEY = "wiki.raterId";
@@ -21,13 +21,34 @@ export function raterId(storage: StorageLike | undefined, newId: () => string): 
   }
 }
 
+/** そのページに自分が付けた星を覚えておく localStorage のキー */
+export const myScoreKey = (pageId: string) => `wiki.rating.${pageId}`;
+
+/** 自分が付けた星。集計はどの読者にも同じもの（エッジのキャッシュ）を返すので、自分の分はブラウザが覚える */
+export function savedScore(storage: StorageLike | undefined, pageId: string): number | null {
+  try {
+    const saved = Number(storage?.getItem(myScoreKey(pageId)));
+    return Number.isInteger(saved) && saved >= 1 && saved <= RATING_MAX ? saved : null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveScore(storage: StorageLike | undefined, pageId: string, score: number): void {
+  try {
+    storage?.setItem(myScoreKey(pageId), String(score));
+  } catch {
+    // 覚えられなくても、評価は届いている
+  }
+}
+
 export const ratingUrl = (pageId: string) => `/api/ratings/${pageId}`;
 
-/** いまの評価。評価を使っていない wiki・ページ（404）と、取れなかったときは null（評価の欄を出さない） */
-export async function fetchRating(fetchImpl: typeof fetch, pageId: string, rater: string): Promise<RatingSummary | null> {
+/** いまの評価。評価を使っていない wiki・ページ（404）と、取れなかったときは null（評価の欄を出さない）。mine は自分が付けた星 */
+export async function fetchRating(fetchImpl: typeof fetch, pageId: string, mine: number | null): Promise<RatingSummary | null> {
   try {
-    const res = await fetchImpl(`${ratingUrl(pageId)}?rater=${encodeURIComponent(rater)}`, { headers: { accept: "application/json" } });
-    return res.ok ? ((await res.json()) as RatingSummary) : null;
+    const res = await fetchImpl(ratingUrl(pageId), { headers: { accept: "application/json" } });
+    return res.ok ? { ...((await res.json()) as RatingSummary), mine } : null;
   } catch {
     return null;
   }

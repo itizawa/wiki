@@ -5,7 +5,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
  * 値は `{"at":"<ISO の時刻>"}`。「この時刻になったら、この種類の仕事があるかを DB に見に行く」の意味。
  *
  * API は書くだけで、消さない。消すのと、DB を見たあとで次の時刻を書き直すのは、ワーカー（apps/worker/src/tick.ts）。
- * 書き損ねても仕事は無くならない（ワーカーが1時間に1回は印に関係なく DB を見に行く）。
+ * 書き損ねても仕事は無くならない（ワーカーが6時間に1回は印に関係なく DB を見に行く）。
  */
 export type CronMarkKind = "drafts" | "scheduled" | "build" | "workflow" | "autoPublish";
 
@@ -58,7 +58,7 @@ export function markCronWork(kind: CronMarkKind, at: Date = new Date()): void {
 /**
  * `run` のあいだに頼まれた印を集め、終わったあとで KV に書く。
  * コミットのあとに書くのは、ワーカーが「印を消す → DB を見る」の順に動くため。先に書くと、
- * 印を消されたあとでコミットした変更が、印も無く DB にも見えなかったことになり、1時間に1回の確認まで待たされる。
+ * 印を消されたあとでコミットした変更が、印も無く DB にも見えなかったことになり、6時間に1回の確認まで待たされる。
  * 途中で失敗（ロールバック）しても書く。余分な印は、ワーカーが DB を1回見て消すだけで済む。
  */
 export async function collectCronMarks<T>(store: CronMarkStore, run: () => Promise<T>): Promise<T> {

@@ -86,17 +86,21 @@ export type TickResult =
       deployed: boolean;
     };
 
+/** 印に関係なく DB を見に行く間隔（時間）。24 を割り切る数にする */
+export const CHECK_INTERVAL_HOURS = 6;
+
 /**
- * 印に関係なく DB を見に行く回か。毎時 0 分の回がそれに当たる（1時間に1回）。
- * 印を書き損ねた・消してしまった仕事は、ここで拾う。
+ * 印に関係なく DB を見に行く回か。0・6・12・18 時（UTC。JST では 9・15・21・3 時）の 0 分の回がそれに当たる。
+ * 印を書き損ねた・消してしまった仕事は、ここで拾う（印が1つでも来れば全種類を見直すので、ここまで待つのは、ほかに何も動きが無いときだけ）。
+ * 1回見るたびに DB が起き、止まるまで数分動き続けるので、間隔を空ける。18 時の回は、1日1回の間引き（PRUNE_CRON）と同時に起きる。
  */
-export const isHourlyCheck = (scheduledAt: Date) => scheduledAt.getUTCMinutes() === 0;
+export const isPeriodicCheck = (scheduledAt: Date) => scheduledAt.getUTCMinutes() === 0 && scheduledAt.getUTCHours() % CHECK_INTERVAL_HOURS === 0;
 
 /**
  * Cron Triggers の1回分。全 wiki のぶんをまとめて行う（アーカイブ中の wiki は API 側で飛ばす）。
  * 通知先は全体で1つなので、文面に wiki の名前を入れる。
  *
- * 0) 印（Workers KV）だけを見る。時刻の来た印が無く、1時間に1回の確認の回でも、印を消した回の次の回でもなければ、
+ * 0) 印（Workers KV）だけを見る。時刻の来た印が無く、6時間に1回の確認の回でも、印を消した回の次の回でもなければ、
  *    API を呼ばずに終わる（API を呼ぶと DB が起きる。編集の無い時間帯に、サーバーレスの DB を止めておくため）
  * 1) API の `/internal/tick` を呼ぶ。API が、下書きを版にする → 期限の来た予約を実行する → ビルドを起動するか決める、を行う
  * 2) 応答の `next`（DB から求めた、次に見に行く時刻）で印を書き直す
@@ -135,8 +139,8 @@ export async function tick(env: Env, fetchImpl: typeof fetch = fetch, scheduledA
   const store = marks && kv ? kv : null;
   const due = KINDS.filter((kind) => marks?.[kind] != null && marks[kind]! <= now);
   const recheck = read?.recheck != null && read.recheck <= now;
-  const hourly = isHourlyCheck(scheduledAt);
-  if (marks && due.length === 0 && !hourly && !recheck) return { skipped: true };
+  const periodic = isPeriodicCheck(scheduledAt);
+  if (marks && due.length === 0 && !periodic && !recheck) return { skipped: true };
 
   // 時刻の来た印は、API が DB を見る前に消す。消したあとにコミットされた変更は、API が印を書き直す
   // （API はコミットのあとに書く）ので、「印は無いが、DB にも見えなかった」変更を作らない。
@@ -149,9 +153,9 @@ export async function tick(env: Env, fetchImpl: typeof fetch = fetch, scheduledA
     result = await call<ApiTick>("/internal/tick", { debounceSec: Number(env.BUILD_DEBOUNCE_SEC ?? 120) });
   } catch (err) {
     // DB を見られなかった。消した印を戻し、次の回にもう一度試す。
-    // 1時間に1回の確認が失敗したときは、次の確認を1時間待たずに済むよう、印の無い種類にも印を置く
+    // 6時間に1回の確認が失敗したときは、次の確認を6時間待たずに済むよう、印の無い種類にも印を置く
     if (store) {
-      const lost = KINDS.filter((kind) => due.includes(kind) || (hourly && marks![kind] == null));
+      const lost = KINDS.filter((kind) => due.includes(kind) || (periodic && marks![kind] == null));
       await Promise.all([
         ...lost.map((kind) => writeMark(store, CRON_MARK_KEYS[kind], marks![kind] ?? now)),
         ...(recheck ? [writeMark(store, CRON_RECHECK_KEY, read!.recheck)] : []),

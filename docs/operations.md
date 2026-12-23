@@ -83,11 +83,11 @@ packages/shared  型、zodスキーマ（構造操作）、URLルール、構造
 
 ### 公開サイトの CSP
 
-公開サイト（`apps/site`）の CSP は2つに分けて出している。どちらも Worker（`apps/site/worker/index.ts`）が付ける。
+公開サイト（`apps/site`）の CSP は2つに分けて出している。Worker を通る応答には Worker（`apps/site/worker/index.ts`）が、Worker を通らない記事（`/p/*`）とツリーナビ（`/nav.*`）には `_headers`（`apps/site/scripts/layout.mjs`）が付ける。値は `worker/headers.ts` で共通。
 
 | ヘッダー | 中身 | 決めているところ |
 |---|---|---|
-| `Content-Security-Policy`（止める） | `frame-ancestors 'none'`・`frame-src`・`base-uri 'self'`・`object-src 'none'` | `worker/index.ts` の `SECURITY_HEADERS` |
+| `Content-Security-Policy`（止める） | `frame-ancestors 'none'`・`frame-src`・`base-uri 'self'`・`object-src 'none'` | `worker/headers.ts` の `SECURITY_HEADERS` |
 | `Content-Security-Policy-Report-Only`（止めずに知らせる） | `script-src`（ハッシュと `'strict-dynamic'`）。HTML の応答にだけ付ける | ビルドが書く `dist/csp-script-src.txt` |
 
 `script-src` は、いまは Report-Only で、違反してもスクリプトは止まらず、ブラウザのコンソールに出るだけ。報告の送り先（`report-to`）は用意していない。
@@ -118,8 +118,28 @@ Report-Only の間に、本番で違反が出ないことを人が確かめて�
 
 1. 本番の公開サイトをいくつかの wiki・ページ（トップ・記事・検索・限定公開・404、広告の出るページ）で開き、ブラウザの開発者ツールのコンソールに `Content Security Policy` の警告（`[Report Only]`）が出ないことを見る。検索で何か探し、評価・メニュー・サイドバーも動かす。AdSense の広告が実際に出ているページでも見る
 2. 違反が出たら、上の決まりに沿ってスクリプトを直す（`script-src` にホストや `'unsafe-inline'` を足して済ませない）
-3. 違反が出なくなったら、`worker/index.ts` の `SCRIPT_SRC_HEADER` を `content-security-policy` の側へ移す。本番の CSP は1つのヘッダーに `;` でつなぐ（`SECURITY_HEADERS` の値のあとに `script-src` を足す）。`worker/index.test.ts` も合わせる
+3. 違反が出なくなったら、`worker/headers.ts` の `SCRIPT_SRC_HEADER` を `content-security-policy` の側へ移す。本番の CSP は1つのヘッダーに `;` でつなぐ（`SECURITY_HEADERS` の値のあとに `script-src` を足す）。`worker/index.test.ts` も合わせる
 4. 移したあとも、しばらくはコンソールと、GA の数字・AdSense の表示が落ちていないかを見る
+
+### 無料プランの上限と大量アクセス
+
+Cloudflare も Neon も無料プランで動かす前提で、上限に当たりにくく、当たっても記事は読めるようにしてある。
+
+| 上限（無料プラン） | 当たるとどうなるか | 当たりにくくしている仕組み |
+|---|---|---|
+| Worker の呼び出し：1日10万回（アカウント全体。UTC 0 時に戻る） | Worker を通るもの（トップ・検索・RSS・画像・限定公開・評価・管理画面の API・MCP）がエラーになる。**記事は読める** | 記事とその部品は Worker を通さない（`apps/site/scripts/layout.mjs`）。記事の中の画像は、ブラウザが初めて読むときに1枚1回、評価の欄は見える所に来たときに1回 |
+| Neon の計算時間：月 100 CU 時間 | DB が翌月まで止まる。管理画面・MCP・予約公開・評価が使えない。**公開サイトは評価の欄が消えるだけ** | 公開サイトから DB に届くのは評価だけ。集計はエッジのキャッシュに1日置く（`apps/site/worker/index.ts`）。ログインせずに DB を引ける経路には、接続元ごとの回数制限がある（`apps/api/wrangler.toml` の `[[ratelimits]]`） |
+
+- 評価の集計は、評価が付いた拠点ではすぐ新しくなり、ほかの拠点では最大1日古い数が出る。自分の付けた星はブラウザ（localStorage）が覚える
+- 回数制限は接続元ごと・拠点ごとなので、多くの接続元からの攻撃は防ぎきれない。下の設定を、人がダッシュボードで足しておく
+
+人がする設定：
+
+1. **管理画面をルートから外す**：「初回の準備」の手順5の、`wiki-admin.hatchery-works.com/*` を Worker なし（None）で足す設定。していないと、管理画面の要求が2回ずつ数えられる
+2. **レート制限のルール**（Cloudflare の `hatchery-works.com` → Security → Security rules → Rate limiting rules。無料プランは1つまで、10秒ごと・接続元ごと）：URI Path が `/p/` でも `/_astro/` でも始まらない要求を、10秒に50回までにし、超えたら Block。止めた要求は Worker に届かない。管理画面を普通に使って止まるようなら、回数を増やす
+3. **Neon の計算サイズの上限を下げる**（Neon のコンソールの compute の設定で、autoscaling の最大を 0.25 CU に）。同じ時間動いても、計算時間の減り方が最も少なくなる（100 CU 時間 ÷ 0.25 CU ＝ 月400時間）
+
+攻撃を受けているとき：Cloudflare の Security → Settings の「Under Attack mode」を入れる。ブラウザでない接続（MCP、Cron ワーカー、公開サイトのビルド、RSS リーダー）も止まり得るので、収まったら戻す。
 
 ### 初回の準備
 
@@ -137,7 +157,7 @@ Report-Only の間に、本番で違反が出ないことを人が確かめて�
    - wiki は `{key}.hatchery-works.com` で公開する。カスタムドメインはワイルドカードを使えないので、ゾーンのルート `*.hatchery-works.com/*` で受ける（`apps/site/wrangler.toml`）。**DNS に、プロキシを有効にしたワイルドカードのレコード（`*.hatchery-works.com`）を1つ足す**（行き先は使われないので、`AAAA` で `100::` など）。wiki を作るたびに DNS や設定を足す必要は無い
    - このルートは `wiki-admin` など、ほかの Worker のサブドメインにも当たる。wiki の key として使えないホスト名（予約語）は、公開サイトの Worker がそのまま本来の Worker へ渡す。**新しい Worker を同じゾーンのサブドメインで出すときは、その名前を `RESERVED_WIKI_KEYS` に足す**
    - ルートは、同じホスト名のカスタムドメインより先に当たる（[Routes](https://developers.cloudflare.com/workers/configuration/routing/routes/)）。そのままだと、管理画面へのリクエストはどれも `wiki-site` を経てから `wiki-admin` に届き、Worker の呼び出しが2回になる。**`wiki-admin` のホストをルートから外すには、ダッシュボードの `hatchery-works.com` → Workers Routes で、ルート `wiki-admin.hatchery-works.com/*` を Worker なし（None）で足す**（より細かいルートが優先され、Worker の付いていないルートは、粗いルートを打ち消す）。足したあと、管理画面が今までどおり開けることを確かめる
-   - `/_astro/*`（Astro のスクリプトとスタイル）だけは、Worker を通さずに静的アセットから返す（`apps/site/wrangler.toml` の `run_worker_first`）。Worker の呼び出しに数えられず、ブラウザに1年キャッシュさせる。ここに足したパスは Host による wiki の振り分けを通らず、管理画面のホスト（上のルートを外していないとき）でも `wiki-site` のファイルが返るので、wiki ごとの内容が出るパスと、ほかの Worker が使うパスは足さない
+   - 記事（`/p/{id}`）・ツリーナビ（`/nav.{hash}.json`）・`/_astro/*`・`/covers/*`・`/favicon.svg` は、Worker を通さずに静的アセットから返す（`apps/site/wrangler.toml` の `run_worker_first` と `apps/site/scripts/layout.mjs`）。Worker の呼び出しに数えられない。Host による wiki の振り分けを通らず、管理画面のホスト（上のルートを外していないとき）でも `wiki-site` のファイルが返るので、限定公開の内容が出るパスと、ほかの Worker が別の中身で使うパスは、ビルド結果の直下に置かない
    - **Build watch paths**（Settings → Builds → Build watch paths）を次のとおりにする。既定（Include が `*`、Exclude が空）のままだと、管理画面や API だけを変えた push でも、全 wiki・全ページをビルドし直す
 
      | 欄 | 入れるもの |
@@ -181,9 +201,9 @@ Report-Only の間に、本番で違反が出ないことを人が確かめて�
 9. 任意。5分おきの Cron が、やることの無いときに DB を起こさないようにするなら、**Workers KV の名前空間**を作る（`npx wrangler kv namespace create wiki-cron-marks`）。出力された `id` を、`apps/api/wrangler.toml` と `apps/worker/wrangler.toml` の**両方**の `[[kv_namespaces]]`（コメントにしてある3行）に入れ、コメントを外す
    - ここに、Cron への印を置く（編集の無い時間帯は、API を呼ぶ前にこの印だけを見て、時刻の来た印が無ければそこで終わる。API を呼ぶと DB につながり、サーバーレスの PostgreSQL が自動で止まれなくなるため）
    - あとから行ってもよい。コメントのあいだは、Cron が5分おきに API を呼ぶ（動きは変わらず、DB が止まれないだけ）
-   - **ワーカーの側だけに入れない**。API が印を書かないので、下書きが版になるのも、予約の実行も、公開ビルドの起動も、1時間に1回になる。API の側だけに入っているぶんには害は無い
+   - **ワーカーの側だけに入れない**。API が印を書かないので、下書きが版になるのも、予約の実行も、公開ビルドの起動も、6時間に1回になる。API の側だけに入っているぶんには害は無い
    - 実在しない `id` のままコメントを外すと、`wrangler deploy` が失敗する（`main` に入れる前に、名前空間を作って `id` を入れる）
-   - 入れたあとの最初の1時間は、入れる前からあった下書き・予約に印が無いので、毎時0分の回まで待つことがある
+   - 入れたあとの最初の6時間は、入れる前からあった下書き・予約に印が無いので、確認の回（0・6・12・18 時 UTC の0分）まで待つことがある
 
 シークレットはデプロイのたびに GitHub から Worker へ入れ直す（値を変えたら Actions の「Deploy」を手動実行する）。
 

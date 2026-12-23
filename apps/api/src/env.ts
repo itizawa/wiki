@@ -42,7 +42,7 @@ export type Deps = {
    * （手元の開発とテスト。ワーカーの側も、バインディングが無ければ毎回 DB を見に行く）
    */
   cronMarks?: CronMarkStore | null;
-  /** ログインせずに叩ける経路（/oauth/*・/mcp）の、接続元ごとの回数の制限。無ければ制限しない */
+  /** ログインせずに叩ける経路（/oauth/*・/mcp・評価・招待の確認など）の、接続元ごとの回数の制限。無ければ制限しない */
   rateLimits?: RateLimiters | null;
   /** 音声入力の書き起こし（Workers AI の Whisper）。無ければ音声入力は使えない（503） */
   transcribe?: Transcriber | null;

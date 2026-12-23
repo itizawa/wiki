@@ -77,6 +77,18 @@ name = "RATING_LIMITER"
 namespace_id = "6105"
 simple = { limit = 20, period = 60 }
 
+# 評価の集計を読む GET（同じ経路）：60 秒で 60 回まで。公開サイトはエッジのキャッシュから返すので、ここまで来るのはキャッシュに無いときだけ
+[[ratelimits]]
+name = "RATING_READ_LIMITER"
+namespace_id = "6107"
+simple = { limit = 60, period = 60 }
+
+# 招待リンクの確認 POST /invites/inspect（ログインしていなくても使える）：60 秒で 20 回まで
+[[ratelimits]]
+name = "INVITE_LIMITER"
+namespace_id = "6108"
+simple = { limit = 20, period = 60 }
+
 # 音声入力 POST /admin/w/{key}/transcribe（ログインしている人ごとに）：60 秒で 3 回まで。1 日の回数の上限（20 回）は API が監査ログで数える
 [[ratelimits]]
 name = "TRANSCRIBE_LIMITER"
