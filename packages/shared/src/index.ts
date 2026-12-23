@@ -34,6 +34,7 @@ export * from "./youtube";
 export * from "./children";
 export * from "./linkCard";
 export * from "./excerpt";
+export * from "./export";
 export * from "./stats";
 export * from "./pageFavicon";
 export * from "./tag";

@@ -2,6 +2,7 @@ import { StructureOpError, StructureValidationError } from "@wiki/shared";
 import { Hono } from "hono";
 import { authRoutes, clearLegacyCookies, requireAccess, requireUser } from "./auth/routes";
 import { appearanceRoutes } from "./routes/appearance";
+import { wikiExportRoutes } from "./routes/export";
 import { homeRoutes } from "./routes/home";
 import { collectCronMarks } from "./cron/marks";
 import type { AppEnv, Deps } from "./env";
@@ -161,6 +162,7 @@ export function createApp(deps: Deps) {
   wiki.route("/appearance", appearanceRoutes);
   wiki.route("/home", homeRoutes);
   wiki.route("/settings", wikiSettingsRoutes);
+  wiki.route("/export", wikiExportRoutes);
   wiki.route("/analytics", analyticsRoutes);
   wiki.route("/sns", snsRoutes);
   admin.route("/w/:wikiKey", wiki);

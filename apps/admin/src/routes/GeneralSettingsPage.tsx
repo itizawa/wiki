@@ -1,25 +1,28 @@
 import Alert from "@mui/material/Alert";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
+import LinearProgress from "@mui/material/LinearProgress";
 import MuiLink from "@mui/material/Link";
 import Stack from "@mui/material/Stack";
 import Typography from "@mui/material/Typography";
 import { useMutation } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { confirmDialog } from "../components/ConfirmDialog";
 import { HelpHeading } from "../components/HelpTip";
 import { Mono, Muted, Row, SaveNotice, Section, StatusChip } from "../components/ui";
 import { WikiIcon } from "../components/WikiIcon";
 import { useWikiIdentityForm } from "../components/WikiIdentityForm";
 import { api, errorMessage } from "../lib/api";
+import { downloadBlob } from "../lib/export";
 import { useRefreshWikis, useWiki } from "../lib/wiki";
+import type { ExportProgress, ExportResult } from "../lib/wikiExport";
 
 /**
- * 「設定」の「一般」タブ：wiki の表示名と画像（変えるのはオーナーだけ）と、変えられない key・公開サイトの URL。
+ * 「設定」の「一般」タブ：wiki の表示名と画像（変えるのはオーナーだけ）と、変えられない key・公開サイトの URL、エクスポート（管理者だけ）。
  * 表示名と画像を変えるのは、この画面だけ（「全体の管理」の wiki の一覧からは、「設定を開く」でここへ来る）。
  */
 export function GeneralSettingsPage() {
-  const { wiki, isOwner } = useWiki();
+  const { wiki, isOwner, role } = useWiki();
   return (
     <Stack spacing={1.5}>
       <Section>
@@ -64,6 +67,7 @@ export function GeneralSettingsPage() {
           {!wiki.sitePublic && <Muted component="span"> （いまは非公開で、だれも見られません）</Muted>}
         </Box>
       </Section>
+      {role === "admin" && <ExportSection key={wiki.key} />}
     </Stack>
   );
 }
@@ -173,6 +177,109 @@ function SitePublicSection() {
       ) : (
         <Alert severity="info">公開サイトの公開・非公開の切り替えは、オーナーだけが行えます。</Alert>
       )}
+    </Section>
+  );
+}
+
+const EXPORT_STEP_LABELS: Record<ExportProgress["step"], string> = { pages: "ページを取得しています", images: "画像を取得しています" };
+
+/** wiki 全体を Markdown と画像の ZIP でダウンロードする（管理者だけ）。ZIP はブラウザで組み立てるので、この画面を離れると止まる。 */
+function ExportSection() {
+  const { wiki } = useWiki();
+  const [progress, setProgress] = useState<ExportProgress | null>(null);
+  const abort = useRef<AbortController | null>(null);
+  // 別の画面へ移ったら、裏で取り続けない
+  useEffect(() => () => abort.current?.abort(), []);
+
+  const run = useMutation({
+    /** やめたときは null */
+    mutationFn: async (): Promise<Omit<ExportResult, "zip"> | null> => {
+      const controller = new AbortController();
+      abort.current = controller;
+      setProgress(null);
+      try {
+        // ZIP のライブラリごと、押したときに読む（最初に読む JS に入れない）
+        const { exportWiki } = await import("../lib/wikiExport").catch((cause: unknown) => {
+          throw new Error("書き出しに使うファイルを読み込めませんでした。通信を確かめ、画面を読み込み直してから、もう一度お試しください。", { cause });
+        });
+        controller.signal.throwIfAborted();
+        const { zip, ...result } = await exportWiki({
+          siteOrigin: wiki.origin,
+          signal: controller.signal,
+          loadPages: (cursor, signal) => api.exportPages(wiki.key, cursor, signal),
+          onProgress: setProgress,
+        });
+        controller.signal.throwIfAborted();
+        downloadBlob(zip, `${wiki.key}-${new Date().toLocaleDateString("sv-SE")}.zip`);
+        return result;
+      } catch (err) {
+        if (controller.signal.aborted) return null;
+        throw err;
+      }
+    },
+  });
+  const result = run.data;
+
+  return (
+    <Section>
+      <HelpHeading
+        variant="subtitle1"
+        component="h2"
+        help="ゴミ箱のページ・過去の版・版になっていない下書き・テンプレート・音声・wiki の設定は入りません。書き出したことは、監査ログに残ります。"
+        sx={{ mb: 0.5 }}
+      >
+        エクスポート
+      </HelpHeading>
+      <Muted sx={{ mb: 1.5 }}>すべてのページ（非公開のページも）を Markdown にして、使っている画像といっしょに ZIP でダウンロードします。</Muted>
+      {run.error && (
+        <Alert severity="error" sx={{ mb: 1.5 }}>
+          エクスポートを中止しました。ZIP はダウンロードしていません。理由：{errorMessage(run.error)}
+        </Alert>
+      )}
+      {result === null && (
+        <Alert severity="info" role="status" onClose={() => run.reset()} sx={{ mb: 1.5 }}>
+          エクスポートをやめました。ZIP はダウンロードしていません。
+        </Alert>
+      )}
+      {result && (
+        <SaveNotice onClose={() => run.reset()} sx={{ mb: 1.5 }}>
+          {`ZIP をダウンロードしました（ページ ${result.pages} 件、画像 ${result.images} 枚）。`}
+        </SaveNotice>
+      )}
+      {result && result.missingImages.length > 0 && (
+        <Alert severity="warning" sx={{ mb: 1.5, "& .MuiAlert-message": { minWidth: 0 } }}>
+          {`取れなかった画像が ${result.missingImages.length} 枚あり、ZIP に入っていません。使っているページは、ZIP の中の「取れなかった画像.txt」で確かめられます。`}
+          <Box component="ul" sx={{ m: 0, mt: 1, pl: 2.5, maxHeight: 200, overflow: "auto" }}>
+            {result.missingImages.map((name) => (
+              <li key={name}>
+                <Mono sx={{ overflowWrap: "anywhere" }}>{name}</Mono>
+              </li>
+            ))}
+          </Box>
+        </Alert>
+      )}
+      {run.isPending && (
+        <Box sx={{ mb: 1.5, maxWidth: 480 }}>
+          <Typography variant="body2" sx={{ mb: 0.5, fontVariantNumeric: "tabular-nums" }}>
+            {progress ? `${EXPORT_STEP_LABELS[progress.step]}（${progress.done} / ${progress.total} ${progress.step === "pages" ? "件" : "枚"}）` : "準備しています"}
+          </Typography>
+          <LinearProgress
+            aria-label="エクスポートの進みぐあい"
+            {...(progress && progress.total > 0 ? { variant: "determinate" as const, value: (progress.done / progress.total) * 100 } : {})}
+          />
+          <Muted sx={{ mt: 0.5 }}>終わるまで、この画面を開いたままにしてください。</Muted>
+        </Box>
+      )}
+      <Row>
+        <Button variant="contained" size="medium" disabled={run.isPending} onClick={() => run.mutate()}>
+          ZIP をダウンロード
+        </Button>
+        {run.isPending && (
+          <Button size="medium" onClick={() => abort.current?.abort()}>
+            やめる
+          </Button>
+        )}
+      </Row>
     </Section>
   );
 }

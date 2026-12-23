@@ -7,6 +7,7 @@ import type {
   CreatedEditRequest,
   CreateEditRequestInput,
   EditRequestComment,
+  ExportPageList,
   EditRequestCount,
   EditRequestList,
   EditRequestListStatus,
@@ -113,12 +114,13 @@ function apiError(res: Response, data: any): ApiError {
   return new ApiError(res.status, err.code ?? "error", err.message ?? res.statusText, err.details);
 }
 
-async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+async function request<T>(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
   const res = await fetch(`/api${path}`, {
     method,
     credentials: "same-origin",
     headers: body === undefined ? {} : { "content-type": "application/json" },
     body: body === undefined ? undefined : JSON.stringify(body),
+    signal,
   });
   const text = await res.text();
   const data = text ? JSON.parse(text) : null;
@@ -224,6 +226,12 @@ export const api = {
       w(`/pages${query({ limit: String(input.limit), q: input.q, cursor: input.cursor, published: input.unpublished ? "false" : undefined, tag: csv(input.tag), order: input.order })}`),
     );
   },
+  /**
+   * wiki 全体の書き出し：ページの本文を続きから取る（管理者だけ）。cursor なしで始めると、監査ログに残る。
+   * 書き出しの途中で別の wiki を開いても混ざらないよう、どの wiki かを key で渡す
+   */
+  exportPages: (key: string, cursor: string | null, signal?: AbortSignal) =>
+    request<ExportPageList>("GET", `/admin/w/${encodeURIComponent(key)}/export/pages${query({ cursor })}`, undefined, signal),
   /** 外部の URL の OGP（API が代わりに取る）。取れなければ `preview: null`。取りにいけない URL（http・内部 IP など）は 400 */
   linkPreview: (url: string) => request<{ preview: LinkPreview | null }>("GET", w(`/link-preview?url=${encodeURIComponent(url)}`)),
   /** タイトルと本文の検索。語が無ければ、最近更新したページ */
