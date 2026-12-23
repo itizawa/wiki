@@ -17,3 +17,6 @@ minimumReleaseAgeExclude:
 overrides:
   # astro > svgo 4.1.0（と css-select 6）が css-what ^7 を固定していて、脆弱性（GHSA-2xp8-p559-r942、GHSA-9j36-46c5-8qff、GHSA-4x64-245j-54h4）が直った 8.1.0 に上がらない
   css-what: ^8.1.0
+  # astro > svgo 4.1.0 > css-select 6 が domutils ^3 を固定していて、脆弱性（GHSA-42h4-gpjh-8xhf、GHSA-67qx-9g9r-35qr）が直った 4.1.0 に上がらない。
+  # css-select 7 は domutils 4 を使う。css-select 6 は svgo が渡す自前のアダプタで木をたどるので、domutils の版が変わっても動きは変わらない
+  domutils: ^4.1.0
