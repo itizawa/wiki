@@ -1,18 +1,21 @@
 ---
-import { ChevronsLeft, Rss, Search, X } from "lucide-react";
+import { ChevronsLeft, Rss, Search, Tag, X } from "lucide-react";
+import { TAGS_PATH } from "../lib/tags";
 import layout from "../styles/page.module.css";
 
 interface Props {
-  /** 開いているのが検索ページなら "search"（サイドバーの「検索」を現在地として示す） */
-  current?: "search";
+  /** 開いているのが検索・タグの一覧のページなら "search" "tags"（サイドバーの項目を現在地として示す） */
+  current?: "search" | "tags";
+  /** 「タグ」を出すか。公開サイトに出すタグが無い wiki では false にする（`siteData` の `tags` が空） */
+  tags: boolean;
   /** スロットにページ一覧（ツリーナビ）を入れるか。公開ページが無いツリーでは false にして、見出しも出さない */
   list?: boolean;
 }
 
-const { current, list = true } = Astro.props;
+const { current, tags, list = true } = Astro.props;
 
 /**
- * サイドバーになる左の列。`.withNav` の中に置く。上に、サイト全体にまたがる「検索」「RSS」、その下に「ページ一覧」（スロットに入れたツリーナビ）を並べる。
+ * サイドバーになる左の列。`.withNav` の中に置く。上に、サイト全体にまたがる「検索」「タグ」「RSS」、その下に「ページ一覧」（スロットに入れたツリーナビ）を並べる。
  * 広い画面では左のサイドバーになり、狭い画面（800px 以下）ではヘッダーの「ページ一覧を開く」で開く左のドロワーになる
  * （同じ要素を CSS で切り替えるので、ツリーは1か所にしか出ない）。ヘッダーのボタンを出すのは Base.astro（`nav` を渡したとき）。
  * サイドバーは「サイドバーを閉じる」で閉じ、ヘッダーの「サイドバーを開く」で開く。閉じたことは localStorage に覚える（描く前に当てるのは Base.astro）。
@@ -43,6 +46,14 @@ const { current, list = true } = Astro.props;
         <Search size={16} aria-hidden="true" />
         検索
       </a>
+      {
+        tags && (
+          <a href={TAGS_PATH} aria-current={current === "tags" ? "page" : undefined}>
+            <Tag size={16} aria-hidden="true" />
+            タグ
+          </a>
+        )
+      }
       <a href="/feed.xml">
         <Rss size={16} aria-hidden="true" />
         RSS

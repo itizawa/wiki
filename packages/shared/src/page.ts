@@ -91,7 +91,7 @@ export type PageSummary = {
   autoPublish: boolean;
   firstPublishedAt: string | null;
   updatedAt: string;
-  /** 付いている管理用タグ（名前順）。公開サイトには出さない */
+  /** 付いているタグ（名前順）。公開サイトに出すタグも、出さないタグも入る */
   tags: PageTag[];
 };
 

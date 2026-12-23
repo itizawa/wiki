@@ -4,7 +4,9 @@ import Dialog from "@mui/material/Dialog";
 import DialogActions from "@mui/material/DialogActions";
 import DialogContent from "@mui/material/DialogContent";
 import DialogTitle from "@mui/material/DialogTitle";
+import FormControlLabel from "@mui/material/FormControlLabel";
 import Stack from "@mui/material/Stack";
+import Switch from "@mui/material/Switch";
 import Box from "@mui/material/Box";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { TAG_NAME_MAX, tagNameSchema, type WikiTag } from "@wiki/shared";
@@ -25,6 +27,7 @@ import { actionsRowSx } from "./WikisPage";
 export const tagColumnLayout = {
   name: { width: "minmax(140px, 1fr)" },
   pages: { width: "max-content", narrow: "hide" },
+  site: { width: "max-content", narrow: "stack" },
   actions: { width: "max-content", narrow: "stack" },
 } satisfies ColumnLayout;
 
@@ -34,14 +37,29 @@ export function tagNameProblem(name: string): string | null {
   return parsed.success ? null : (parsed.error.issues[0]?.message ?? "タグ名を確かめてください");
 }
 
-/** 削除の確認に出す、付いているページ数の文。 */
-export function deleteTagBody(pageCount: number): string {
+/** 「公開サイトに出す」に変えるときの確認に出す文。名前と、付いている公開中の記事が出ることを伝える。 */
+export function publishTagBody(name: string, publicPageCount: number): string {
+  const pages =
+    publicPageCount === 0
+      ? "いまは公開中の記事に付いていないので、付けた記事を公開したときから出ます。"
+      : `このタグが付いている公開中の記事 ${publicPageCount} 件に、タグとして出ます。`;
+  return `タグの名前「${name}」が、公開サイトを見る人に見えるようになります。${pages}タグごとの記事の一覧にも出ます。限定公開と非公開のページは出ません。`;
+}
+
+/** 公開サイトに出す・出さないを切り替えたあとの文。 */
+export function tagVisibilityNotice(tag: Pick<WikiTag, "name" | "isPublic" | "publicPageCount">): string {
+  const result = `タグ「${tag.name}」を公開サイトに${tag.isPublic ? "出す" : "出さない"}ようにしました。`;
+  return tag.publicPageCount === 0 ? result : `${result}数分後に公開サイトに反映されます。`;
+}
+
+/** 削除の確認に出す、付いているページ数の文。公開サイトに出しているタグなら、そこからも消えることを伝える。 */
+export function deleteTagBody(pageCount: number, isPublic = false): string {
   const pages = pageCount === 0 ? "どのページにも付いていません。" : `付いている ${pageCount} ページから外れます。`;
-  return `${pages}元に戻せません。必要なら、あとからもう一度作ってください。`;
+  return `${pages}${isPublic ? "公開サイトからも消えます。" : ""}元に戻せません。必要なら、あとからもう一度作ってください。`;
 }
 
 /**
- * 「設定」の「タグ管理」タブ（`/w/{key}/settings/tags`）：管理用タグの一覧と、作る・名前を変える・削除。管理者だけ。
+ * 「設定」の「タグ管理」タブ（`/w/{key}/settings/tags`）：タグの一覧と、作る・公開サイトに出すかの切り替え・名前を変える・削除。管理者だけ。
  */
 export function TagSettingsPage() {
   const { role } = useWiki();
@@ -57,7 +75,7 @@ export function TagSettingsPage() {
 const TAGS_KEY = ["tags"];
 const ROW_HEIGHT = 56;
 
-/** 「タグ」の節：管理用タグの一覧と、作る・名前を変える・削除。タグはページに付けるラベルで、公開サイトには出ない。 */
+/** 「タグ」の節：タグの一覧と、作る・公開サイトに出すかの切り替え・名前を変える・削除。タグはページに付けるラベルで、公開サイトには、出すと決めたものだけが出る。 */
 function TagsSection() {
   const qc = useQueryClient();
   const list = useQuery({ queryKey: TAGS_KEY, queryFn: api.listTags });
@@ -71,16 +89,43 @@ function TagsSection() {
     },
   });
 
+  const setPublic = useMutation({
+    mutationFn: (v: { tag: WikiTag; isPublic: boolean }) => api.setTagPublic(v.tag.id, v.isPublic),
+    onSuccess: (saved) => {
+      invalidateAfterTagChange(qc);
+      setDone(tagVisibilityNotice(saved));
+    },
+  });
+
+  /** 公開するほうだけ、確かめてから変える（出さないほうは、見せすぎる心配が無いのですぐ変える） */
+  const togglePublic = async (t: WikiTag) => {
+    const isPublic = !t.isPublic;
+    if (isPublic) {
+      const ok = await confirmDialog({
+        title: `タグ「${t.name}」を公開サイトに出しますか？`,
+        body: publishTagBody(t.name, t.publicPageCount),
+        confirmLabel: "公開サイトに出す",
+        cancelLabel: "出さずに戻る",
+      });
+      if (!ok) return;
+    }
+    setDone(null);
+    remove.reset();
+    setPublic.reset();
+    setPublic.mutate({ tag: t, isPublic });
+  };
+
   const askDelete = async (t: WikiTag) => {
     const ok = await confirmDialog({
       title: `タグ「${t.name}」を削除しますか？`,
-      body: deleteTagBody(t.pageCount),
+      body: deleteTagBody(t.pageCount, t.isPublic),
       confirmLabel: "削除する",
       cancelLabel: "削除せずに戻る",
       danger: true,
     });
     if (ok) {
       setDone(null);
+      setPublic.reset();
       remove.reset();
       remove.mutate(t);
     }
@@ -95,6 +140,36 @@ function TagsSection() {
       ),
     },
     { key: "pages", header: "付いているページ", ...tagColumnLayout.pages, sx: { whiteSpace: "nowrap" }, render: (t) => `${t.pageCount} ページ` },
+    {
+      key: "site",
+      header: "公開サイト",
+      ...tagColumnLayout.site,
+      render: (t) => (
+        <FormControlLabel
+          sx={{ m: 0, whiteSpace: "nowrap", minHeight: { xs: 40, md: 0 } }}
+          slotProps={{ typography: { variant: "body2" } }}
+          control={
+            <Switch
+              size="small"
+              checked={t.isPublic}
+              disabled={setPublic.isPending}
+              onChange={() => void togglePublic(t)}
+              slotProps={{ input: { "aria-label": `タグ「${t.name}」を公開サイトに出す` } }}
+              sx={{ mr: 0.5 }}
+            />
+          }
+          label={
+            <>
+              {/* 狭い幅では見出しが出ないので、何の切り替えかを行の中に書く */}
+              <Box component="span" sx={{ display: { md: "none" } }}>
+                公開サイトに
+              </Box>
+              {t.isPublic ? "出す" : "出さない"}
+            </>
+          }
+        />
+      ),
+    },
     {
       key: "actions",
       header: "操作",
@@ -119,7 +194,7 @@ function TagsSection() {
         variant="subtitle1"
         component="h2"
         sx={{ mb: 1 }}
-        help="ページに付ける、管理のためのラベルです。公開サイトには出ません。ここで作ったタグを、編集画面の「…」メニューやサイドバーの行メニューの「タグ…」から、ページに付け外しします。タグ名は、同じ wiki の中で重ならないようにします（大文字と小文字は区別します）。"
+        help="ページに付けるラベルです。公開サイトには、「公開サイト」の列で「出す」にしたタグだけが出ます（はじめは、どのタグも出しません）。ここで作ったタグを、編集画面の「…」メニューやサイドバーの行メニューの「タグ…」から、ページに付け外しします。タグ名は、同じ wiki の中で重ならないようにします（大文字と小文字は区別します）。"
       >
         タグ
       </HelpHeading>
@@ -127,6 +202,11 @@ function TagsSection() {
       {done && (
         <Alert severity="success" onClose={() => setDone(null)} sx={{ mb: 1 }}>
           {done}
+        </Alert>
+      )}
+      {setPublic.error && (
+        <Alert severity="error" sx={{ mb: 1 }}>
+          公開サイトに出すかを変えられませんでした：{errorMessage(setPublic.error)}
         </Alert>
       )}
       {remove.error && (
@@ -245,7 +325,7 @@ function RenameTagDialog({ tag, onClose, onDone }: { tag: WikiTag; onClose: () =
               rename.reset();
             }}
             error={message !== null}
-            helperText={message ?? " "}
+            helperText={message ?? (tag.isPublic ? "公開サイトに出しているタグです。新しい名前は、公開サイトにも出ます。" : " ")}
             slotProps={{ htmlInput: { maxLength: TAG_NAME_MAX + 20, autoComplete: "off" } }}
             sx={{ mt: 1 }}
           />

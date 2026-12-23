@@ -11,7 +11,7 @@ export async function getStaticPaths() {
 }
 
 const { wiki } = Astro.params;
-const { wiki: manifest, primaryTree } = await siteData(wiki);
+const { wiki: manifest, primaryTree, tags } = await siteData(wiki);
 // 記事のページと同じサイドバーにする。公開ページが1つも無いツリーは、ページ一覧を出さない
 const items = primaryTree ? await fullNav(manifest.key, primaryTree) : [];
 ---
@@ -22,7 +22,7 @@ const items = primaryTree ? await fullNav(manifest.key, primaryTree) : [];
       <h1>検索</h1>
       <Search client:load />
     </main>
-    <NavDrawer current="search" list={items.length > 0}>
+    <NavDrawer current="search" tags={tags.length > 0} list={items.length > 0}>
       {items.length > 0 && <TreeNav client:idle items={items} />}
     </NavDrawer>
   </div>

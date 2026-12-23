@@ -20,7 +20,7 @@ export async function getStaticPaths() {
 
 const { page } = Astro.props as { page: ManifestPage };
 const { wiki } = Astro.params;
-const { wiki: manifest, pagesById, publicPaths, primaryTree, origin, linkPreviews, previewOf } = await siteData(wiki);
+const { wiki: manifest, pagesById, publicPaths, primaryTree, origin, linkPreviews, previewOf, tags } = await siteData(wiki);
 const titleOf = (id: string) => pagesById.get(id)?.title;
 const backlinks = (await siteBacklinks(wiki)).get(page.id) ?? [];
 const inPrimary = primaryTree?.nodes.some((n) => n.nodeId === page.id);
@@ -62,6 +62,7 @@ const navSrc = (await navFile(wiki)).path;
         firstPublishedAt={page.firstPublishedAt}
         revisedAt={page.revisedAt}
         monetization={page.monetization}
+        tags={page.tags}
         publicPaths={publicPaths}
         origin={origin}
         titleOf={titleOf}
@@ -74,7 +75,7 @@ const navSrc = (await navFile(wiki)).path;
     </main>
     {
       primaryTree && nav && (
-        <NavDrawer>
+        <NavDrawer tags={tags.length > 0}>
           <TreeNav client:idle items={nav} current={inPrimary ? page.id : undefined} src={navSrc} treeKey={primaryTree.key} />
         </NavDrawer>
       )

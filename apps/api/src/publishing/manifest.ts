@@ -18,6 +18,7 @@ import type { Db } from "../db/client";
 import { pages, pageVersions, wikis } from "../db/schema";
 import type { LinkFetch } from "../linkPreview/fetch";
 import { getLinkPreview, savedLinkPreviews, staleLinkPreviewUrls } from "../linkPreview/service";
+import { publicTagsByPage } from "../tags/service";
 import { getPrimaryTree, loadStructure } from "../structure/repo";
 
 /** 1回のビルドで新しく取りにいく URL の数の上限（残りは次のビルドで取る） */
@@ -59,6 +60,7 @@ function overallHash(content: readonly WikiManifest[]): Promise<string> {
  * - visibility='public' かつ公開版のあるページ
  * - unlisted ページ（隠しパスのみ。idは出さない）
  * - mainのheadコミットの、ツリーのスナップショット（公開ページだけに絞る）
+ * - 公開ページに付いている、「公開する」にしたタグ（公開しないタグは名前も ID も入れない。限定公開のページには、どのタグも入れない）
  * 下書き・予約中の版・ブランチ上の変更は一切含めない。
  * withBodies が false なら本文を読まず、bodyMd は空にする（contentHash は変わらない）。
  */
@@ -79,6 +81,7 @@ async function buildWikiManifest(db: Db, wiki: WikiRow, withBodies: boolean): Pr
   /** 公開版の ID。版の題名・本文・作成日時は作ったあと変わらないので、ハッシュには本文の代わりにこれを入れる */
   const versionIds = new Map<string, string>();
 
+  const tags = await publicTagsByPage(db, wiki.id);
   const publicPages: ManifestPage[] = published
     .filter((r) => r.page.visibility === "public")
     .map(({ page, version }) => {
@@ -93,6 +96,7 @@ async function buildWikiManifest(db: Db, wiki: WikiRow, withBodies: boolean): Pr
         firstPublishedAt: (page.firstPublishedAt ?? version.createdAt).toISOString(),
         revisedAt: version.createdAt.toISOString(),
         monetization: (page.monetization as Record<string, unknown> | null) ?? null,
+        tags: tags.get(page.id) ?? [],
       };
     })
     // 新しい順（RSSと一覧の並び）
@@ -164,7 +168,7 @@ export async function refreshLinkPreviews(db: Db, manifest: PublicManifest, fetc
 /**
  * 1つの wiki の contentHash。公開サイトの出力に出るものをすべて入れ、出ないもの（構造のコミット ID、非公開のページ）は入れない。
  * - wiki の設定：key、名前、テーマ、トップの自由記述、Google Analytics・サーチコンソール・AdSense の値
- * - 公開ページ：id、公開版の ID（題名・本文・改訂日の代わり）、アイコン、初回の公開日時、収益化の設定
+ * - 公開ページ：id、公開版の ID（題名・本文・改訂日の代わり）、アイコン、初回の公開日時、収益化の設定、公開するタグ（ID と名前）
  * - 限定公開のページ：key、公開版の ID、アイコン
  * - 公開ツリー：ノードの親子と並び（非公開のページを除いたあとのもの）
  * - 公開後に削除された記事の id

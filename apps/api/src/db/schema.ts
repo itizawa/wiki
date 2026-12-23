@@ -416,13 +416,18 @@ export const pageAudio = pgTable(
   (t) => [index("page_audio_page_idx").on(t.pageId, t.createdAt)],
 );
 
-/** 管理用タグ。wiki ごとに管理者が作り、ページに付ける。公開サイトには出さない（ワークフローの起点やページの整理に使う） */
+/**
+ * タグ。wiki ごとに管理者が作り、ページに付ける（ワークフローの起点やページの整理に使う）。
+ * 公開サイトに出すのは、管理者が「公開する」にしたタグ（`isPublic`）だけ。公開しないタグは、名前も ID も公開用のデータに入れない
+ */
 export const wikiTags = pgTable(
   "wiki_tags",
   {
     id: uuid("id").primaryKey().defaultRandom(),
     wikiId: wikiId(),
     name: text("name").notNull(),
+    /** 公開サイトに出すか。既定は出さない */
+    isPublic: boolean("is_public").notNull().default(false),
     createdAt: createdAt(),
   },
   (t) => [unique("wiki_tags_wiki_name_unique").on(t.wikiId, t.name)],

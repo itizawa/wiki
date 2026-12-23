@@ -270,7 +270,7 @@ const snsRoute = createRoute({
     return <SnsSettingsPage result={x} blueskyResult={bluesky} onResultRead={clear} />;
   },
 });
-// タグ管理（管理用タグ）。管理者だけ
+// タグ管理。管理者だけ
 const tagsRoute = createRoute({ getParentRoute: () => settingsRoute, path: "tags", component: TagSettingsPage });
 // メンバー。一覧はだれでも、変えるのは管理者だけ
 const membersRoute = createRoute({ getParentRoute: () => settingsRoute, path: "members", component: MembersPage });

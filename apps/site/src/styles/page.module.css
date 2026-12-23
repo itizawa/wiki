@@ -9,7 +9,7 @@
 .navBackdrop { display: none; }
 /* 列の上の帯（閉じるボタン）。スクロールしても上に残る */
 .drawerHead { display: flex; align-items: center; justify-content: flex-end; position: sticky; top: 0; font-weight: 700; }
-/* サイト全体の「検索」「RSS」と、その下の「ページ一覧」の見出し */
+/* サイト全体の「検索」「タグ」「RSS」と、その下の「ページ一覧」の見出し */
 .sideLinks { display: flex; flex-direction: column; margin-bottom: 12px; }
 .sideLinks a {
   display: flex; align-items: center; gap: 8px; min-height: 32px; padding: 0 6px; border-radius: var(--radius);
@@ -85,6 +85,14 @@
   .postList { gap: 12px; }
 }
 .postList p { margin: 4px 0 0; color: var(--muted); font-size: 0.9rem; }
+
+/* タグの一覧（/tags）。1行に1つ、名前と記事の数。行のどこを押しても、タグ別の一覧へ移る */
+.tagList { list-style: none; margin: 0; padding: 0; }
+.tagList li { border-bottom: 1px solid var(--border); }
+.tagList a { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; padding: 12px 4px; text-decoration: none; }
+.tagList a > :first-child { min-width: 0; overflow-wrap: anywhere; font-weight: 600; }
+.tagList a:hover { background: var(--paper); }
+.tagCount { flex: none; color: var(--muted); font-size: 0.9rem; }
 
 /* トップの自由記述（管理画面の「トップページ」）。新着記事との間を空け、線で区切る */
 .homeIntro { margin-bottom: 32px; padding-bottom: 24px; border-bottom: 1px solid var(--border); }

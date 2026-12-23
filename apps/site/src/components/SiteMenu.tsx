@@ -20,7 +20,7 @@ const itemSx = { "&:hover, &.Mui-focusVisible": { bgcolor: "var(--bg)" } };
 /**
  * ヘッダー右端の「…」メニュー（管理画面のページのメニューと同じ MUI の Menu）。色は、wiki のテーマの CSS 変数から取る。
  * 全ページに出す。「URLをコピー」は常に、「共有」は Web Share API（navigator.share）が使える環境だけ、「プレゼンモードで表示」はスライドが2枚以上の記事だけ。
- * 検索と RSS はサイドバー（NavDrawer.astro）
+ * 検索・タグ・RSS はサイドバー（NavDrawer.astro）
  */
 export default function SiteMenu() {
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);

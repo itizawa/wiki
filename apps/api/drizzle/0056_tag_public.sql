@@ -1,0 +1,1 @@
+ALTER TABLE "wiki_tags" ADD COLUMN "is_public" boolean DEFAULT false NOT NULL;

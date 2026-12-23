@@ -429,10 +429,11 @@ export const api = {
   /** 背景画像をアップロードし、パス（`/images/{name}`）を返す。PNG・JPEG・WebP の 2MB まで */
   uploadBackgroundImage: (file: Blob) => upload(w("/appearance/background-images"), file),
 
-  /** 管理用タグ。一覧は wiki のメンバーなら読める。作る・名前を変える・消すのは管理者だけ */
+  /** タグ。一覧は wiki のメンバーなら読める。作る・名前を変える・公開を切り替える・消すのは管理者だけ */
   listTags: () => request<TagList>("GET", w("/tags")),
   createTag: (name: string) => request<WikiTag>("POST", w("/tags"), { name }),
   renameTag: (id: string, name: string) => request<WikiTag>("PATCH", w(`/tags/${id}`), { name }),
+  setTagPublic: (id: string, isPublic: boolean) => request<WikiTag>("PATCH", w(`/tags/${id}`), { isPublic }),
   deleteTag: (id: string) => request<null>("DELETE", w(`/tags/${id}`)),
   /** ページへのタグの付け外し（編集者以上）。すでにそうなっていても成功し、そのページのいまのタグを返す */
   attachTag: (pageId: string, tagId: string) => request<PageTagList>("PUT", w(`/pages/${pageId}/tags/${tagId}`)),

@@ -6,6 +6,17 @@
 @media (min-width: 720px) { .cover { height: 240px; } }
 .meta { color: var(--muted); font-size: 0.85rem; margin-bottom: 24px; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 .adNotice { font-size: 0.8rem; color: var(--muted); border: 1px solid var(--border); border-radius: 4px; padding: 0 8px; }
+/* 公開サイトに出すタグ。日付の行の下に、1行を使って並べる（.meta の中に置き、右に目次を置くグリッドの行を増やさない） */
+.tags { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 6px; list-style: none; margin: 0; padding: 0; }
+.tags li { min-width: 0; max-width: 100%; }
+.tags a { display: inline-flex; align-items: center; max-width: 100%; text-decoration: none; }
+.tags a > span { min-width: 0; padding: 2px 12px; border: 1px solid var(--border); border-radius: 999px; color: var(--text); overflow-wrap: anywhere; }
+.tags a:hover > span { border-color: var(--accent); color: var(--accent); }
+@media (pointer: coarse), (max-width: 800px) {
+  /* 押せる範囲を 44px にする（見た目の枠は広げない） */
+  .tags { row-gap: 0; }
+  .tags a { min-height: 44px; }
+}
 /* プレゼンモード。画面いっぱいに重ねる（モーダルの dialog なので、張り付くヘッダーよりも手前に出る）。
    中身はスクリプトが作るので、data 属性で当てる。スライドには本文と同じ .body が付き、本文の見た目がそのまま当たる */
 .presentation {

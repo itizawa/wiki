@@ -168,6 +168,31 @@ describe("MCP tag tools", () => {
     const priv = await connect("wiki.read wiki.write wiki.private");
     expect((await callTool(priv, "add_tag", { wiki: "wiki", pageId: hidden, tag: "校正待ち" })).isError).toBe(false);
   });
+
+  it("needs wiki.publish to change a public tag on a published page, and records it for the site build", async () => {
+    await boot();
+    const page = await newPage("公開中", true);
+    const draft = await newPage("下書き");
+    const tag = await newTag("設計");
+    await newTag("工程");
+    expect((await ctx.call("PATCH", `${W}/tags/${tag}`, { isPublic: true })).status).toBe(200);
+    const events = async () => (await ctx.client.query<{ kind: string }>("select kind from publish_events where kind = 'page_tag'")).rows.length;
+    const add = (token: string, pageId: string, name: string) => callTool(token, "add_tag", { wiki: "wiki", pageId, tag: name });
+
+    const writer = await connect("wiki.read wiki.write wiki.private");
+    expect((await add(writer, page, "設計")).data.error.code).toBe("insufficient_scope");
+    // 公開しないタグと、公開していないページは、公開の許可が無くても付けられる
+    expect((await add(writer, page, "工程")).isError).toBe(false);
+    expect((await add(writer, draft, "設計")).isError).toBe(false);
+    expect(await events()).toBe(0);
+
+    const publisher = await connect("wiki.read wiki.write wiki.publish");
+    expect((await add(publisher, page, "設計")).isError).toBe(false);
+    expect(await events()).toBe(1);
+    expect((await callTool(writer, "remove_tag", { wiki: "wiki", pageId: page, tag: "設計" })).data.error.code).toBe("insufficient_scope");
+    expect((await callTool(publisher, "remove_tag", { wiki: "wiki", pageId: page, tag: "設計" })).isError).toBe(false);
+    expect(await events()).toBe(2);
+  });
 });
 
 describe("MCP search_pages by tag", () => {

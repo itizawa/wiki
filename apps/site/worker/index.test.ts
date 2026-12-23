@@ -74,6 +74,20 @@ describe("site worker", () => {
     expect(workerCalls).toBe(1);
   });
 
+  it("serves the tag pages of the host's wiki, and 404 for a tag that is gone or belongs to another wiki", async () => {
+    const id = "7a900000-0000-4000-8000-000000000001";
+    const tagged = env({ ...files, "/_wiki/wiki/tags": "<h1>タグ</h1>", [`/_wiki/wiki/tags/${id}`]: "<h1>タグの記事</h1>" });
+    expect(await (await wiki("/tags", tagged)).text()).toBe("<h1>タグ</h1>");
+    const res = await wiki(`/tags/${id}`, tagged);
+    expect(res.status).toBe(200);
+    expect(await res.text()).toBe("<h1>タグの記事</h1>");
+    // 廃止した /t/... の転送に巻き込まれない。無いタグでは、記事のルート表も読まない
+    expect(tagged.requested).toEqual(["/_wiki/wiki/tags", `/_wiki/wiki/tags/${id}`]);
+    expect((await wiki("/tags/7a900000-0000-4000-8000-0000000000ff", tagged)).status).toBe(404);
+    expect((await notes("/tags", tagged)).status).toBe(404);
+    expect((await notes(`/tags/${id}`, tagged)).status).toBe(404);
+  });
+
   it("redirects the retired tree index pages to the top, and the pages under a tree to /p/", async () => {
     for (const path of ["/t/main", "/t/main/"]) {
       const res = await wiki(path);
