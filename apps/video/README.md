@@ -21,10 +21,12 @@
 
 ## コマンド
 
-`node src/cli.ts <build|upload|record|fail>`（`pnpm --filter @wiki/video video build` でも同じ）。入力は環境変数 `JOB_JSON`（`workflow_dispatch` の入力を JSON にしたもの）。依存を入れなくても動く（Node 22.18 以上が TypeScript をそのまま動かす）。
+`node src/cli.ts <build|upload|record|fail>`（`pnpm --filter @wiki/video video build` でも同じ）。入力は、Actions ではイベントのファイル（`GITHUB_EVENT_PATH`）から読む。手元では環境変数 `JOB_JSON`（`workflow_dispatch` の入力を JSON にしたもの）で渡す。依存を入れなくても動く（Node 22.18 以上が TypeScript をそのまま動かす）。
 
 | ファイル | 役目 |
 |---|---|
+| `src/job.ts` | 入力を読み、検査して型にする |
+| `src/posted.ts` | 投稿済みの印（`posted.json`）を、暗号にして書き、読む |
 | `src/script.ts` | 台本（Markdown）を、見出しごとの場面と、話す文に分ける。台本の `![](https://…)` はその場面の画像。画像の無い場面には、渡された画像を順に割り当てる |
 | `src/subtitles.ts` | 書き起こし（単語ごとの時刻）と台本を、文字単位の最長共通部分列で突き合わせ、台本の各文が話された時刻を出す。SRT にする |
 | `src/ffmpeg.ts` | ffmpeg の引数。場面の区間は、その場面の最初の文が話され始めた時刻で切り替える |
@@ -101,9 +103,17 @@ videoUrl が null でなければ、動画はすでに上がっているので�
 
 ## 二重に投稿しないしくみ
 
-- Routine に渡される `runId`（ワークフローの実行の ID）を、Actions の入力にそのまま渡す。同じ `runId` の実行は並ばせ（`concurrency`）、投稿に成功したら、`video-posted-{runId}` のキャッシュに動画の ID を残す。同じ `runId` の実行はこれを見つけると、組み立ても投稿もせず、記録だけをやり直す
+- Routine に渡される `runId`（ワークフローの実行の ID）を、Actions の入力にそのまま渡す。同じ `runId` の実行は並ばせ（`concurrency`）、投稿に成功したら、`video-posted-{runId}` のキャッシュに動画の ID と URL を、暗号にして残す（下の「ログとキャッシュに出さないもの」）。同じ `runId` の実行はこれを見つけると、組み立ても投稿もせず、記録だけをやり直す
 - 「録音済み」を付け直すと、wiki は**新しい `runId`** で実行を積むので、別の動画として組み立て直す。動画が上がったあとで記録だけが失敗した場合は、「動画失敗」のページに動画の URL が書かれる。人が、その動画を使う（YouTube Studio で消すか、そのまま使う）か決める
 - 投稿は再試行しない（通ったのに応答だけ失われると、二重に上がるため）
+
+## ログとキャッシュに出さないもの
+
+リポジトリは公開なので、Actions の実行ログは誰でも読める。キャッシュも、フォークの PR の実行から読める。公開前の台本、録音の取り出し URL（1時間使える）、限定公開の動画の URL を、どちらにもそのまま出さない。
+
+- 入力は `env` にも `run` にも書かない（Actions は、ステップの `env` の値をログに出す）。`cli.ts` がイベントのファイルから読む。`video.yml` に書いてよい入力は `runId` だけで、`src/job.test.ts` が確かめる
+- `console` に出すのは、場面や文の数、音声の長さ、`runId`、失敗の理由まで。台本の文・URL は出さない
+- `posted.json` は暗号にして書く（`src/posted.ts`）。鍵は `ROUTINE_RECORD_TOKEN` から作るので、足すシークレットは無い。このトークンを変えると、変える前に投稿した分の印は読めなくなる。印があれば二重に投稿はしないが、記録のやり直しは失敗する（URL は YouTube Studio で見て、手で書く）
 
 ## YouTube Data API の決まり
 

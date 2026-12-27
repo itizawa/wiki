@@ -1,5 +1,7 @@
 /** Actions の `workflow_dispatch` の入力（Routine「動画を作る」が渡す）を、検査して型にする。 */
 
+import { readFile } from "node:fs/promises";
+
 export type VideoJob = {
   /** Routine に渡された `runId`。同じ値の実行では、二重に投稿しない */
   runId: string;
@@ -17,6 +19,26 @@ export type VideoJob = {
 };
 
 export class JobError extends Error {}
+
+/**
+ * 入力を読む。`JOB_JSON` があればそれ（手元の確認用）、無ければ Actions のイベントのファイルの `inputs`。
+ * Actions は、ステップの env の値を実行ログに出す。公開リポジトリのログは誰でも読めるので、入力は env で渡さない
+ */
+export async function readInput(env: Record<string, string | undefined>): Promise<unknown> {
+  if (env.JOB_JSON) return parseJson(env.JOB_JSON, "環境変数 JOB_JSON");
+  if (!env.GITHUB_EVENT_PATH) throw new JobError("入力が無い（環境変数 JOB_JSON か GITHUB_EVENT_PATH）");
+  const event = parseJson(await readFile(env.GITHUB_EVENT_PATH, "utf8"), "イベントのファイル") as { inputs?: unknown } | null;
+  return event?.inputs;
+}
+
+/** JSON.parse のエラーは中身の一部をメッセージに含むので、そのまま出さない */
+function parseJson(text: string, name: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    throw new JobError(`${name} が JSON として読めない`);
+  }
+}
 
 function str(v: unknown, name: string, { max, optional = false }: { max: number; optional?: boolean }): string {
   if (v === undefined || v === null || v === "") {

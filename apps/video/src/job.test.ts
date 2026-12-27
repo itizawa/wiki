@@ -1,5 +1,8 @@
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { JobError, parseJob, parseUrlList } from "./job.ts";
+import { JobError, parseJob, parseUrlList, readInput } from "./job.ts";
 
 const ok = {
   runId: "run-1",
@@ -39,5 +42,39 @@ describe("parseUrlList", () => {
     expect(parseUrlList("https://a.example/1.png\n\n https://a.example/2.png ")).toEqual(["https://a.example/1.png", "https://a.example/2.png"]);
     expect(() => parseUrlList("[1]")).toThrow(JobError);
     expect(() => parseUrlList("http://a.example/1.png")).toThrow(/https/);
+  });
+});
+
+describe("readInput", () => {
+  const withEvent = async (text: string, run: (path: string) => Promise<void>) => {
+    const dir = await mkdtemp(join(tmpdir(), "video-event-"));
+    try {
+      const path = join(dir, "event.json");
+      await writeFile(path, text, "utf8");
+      await run(path);
+    } finally {
+      await rm(dir, { recursive: true });
+    }
+  };
+
+  it("Actions のイベントのファイルから読む", async () => {
+    await withEvent(JSON.stringify({ inputs: ok, ref: "refs/heads/main" }), async (path) => {
+      expect(parseJob(await readInput({ GITHUB_EVENT_PATH: path })).script).toBe("話します。");
+    });
+  });
+  it("JOB_JSON があれば、そちらを使う（手元の確認用）", async () => {
+    expect(await readInput({ JOB_JSON: JSON.stringify(ok), GITHUB_EVENT_PATH: "/無い" })).toEqual(ok);
+  });
+  it("読めないときのメッセージに、中身を入れない", async () => {
+    await expect(readInput({ JOB_JSON: "ひみつの台本" })).rejects.toThrow(/^環境変数 JOB_JSON が JSON として読めない$/);
+    await expect(readInput({})).rejects.toThrow(JobError);
+  });
+});
+
+describe("video.yml", () => {
+  it("runId のほかの入力を、ログに出る場所（env・run など）に書かない", async () => {
+    const yml = await readFile(join(import.meta.dirname, "../../../.github/workflows/video.yml"), "utf8");
+    const used = [...yml.matchAll(/\$\{\{([^}]*)\}\}/g)].map((m) => m[1]!.trim()).filter((e) => /\binputs\b|github\.event\b|toJSON/i.test(e));
+    expect(new Set(used)).toEqual(new Set(["inputs.runId"]));
   });
 });

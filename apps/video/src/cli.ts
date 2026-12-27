@@ -6,14 +6,18 @@
  *   node src/cli.ts record   Routine「投稿を記録する」を呼ぶ
  *   node src/cli.ts fail     Routine「動画失敗」を呼ぶ（実行が失敗したときに呼ぶ）
  *
- * 入力は環境変数 `JOB_JSON`（workflow_dispatch の inputs を JSON にしたもの）。作業ディレクトリは `VIDEO_WORKDIR`（既定 .video-work）。
+ * 入力は、Actions では、イベントのファイル（`GITHUB_EVENT_PATH`）の `inputs` から読む（環境変数で渡すと、値が実行ログに出るため）。
+ * 手元では、環境変数 `JOB_JSON`（inputs を JSON にしたもの）で渡す。作業ディレクトリは `VIDEO_WORKDIR`（既定 .video-work）。
+ *
+ * リポジトリは公開なので、実行ログも誰でも読める。台本・URL など、入力や結果の中身を console に出さない。
  * 手元の確認用：`VIDEO_NO_TEXT=1`（字幕・見出しを入れない）、`VIDEO_TRANSCRIPT_FILE`（書き起こし済みの JSON）。
  */
 import { existsSync } from "node:fs";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { build } from "./build.ts";
-import { parseJob, type VideoJob } from "./job.ts";
+import { parseJob, readInput, type VideoJob } from "./job.ts";
+import { openPosted, sealPosted, type Posted } from "./posted.ts";
 import { buildText, fireRoutine } from "./routine.ts";
 import { getAccessToken, setThumbnail, uploadVideo, watchUrl } from "./youtube.ts";
 
@@ -26,25 +30,19 @@ function need(name: string): string {
   return v;
 }
 
-function loadJob(): VideoJob {
-  const raw = process.env.JOB_JSON;
-  if (!raw) throw new Error("環境変数 JOB_JSON が無い");
-  return parseJob(JSON.parse(raw));
-}
-
-type Posted = { videoId: string; videoUrl: string };
-
 async function readPosted(): Promise<Posted | null> {
   if (!existsSync(postedFile)) return null;
-  return JSON.parse(await readFile(postedFile, "utf8")) as Posted;
+  return openPosted(await readFile(postedFile, "utf8"), need("ROUTINE_RECORD_TOKEN"));
 }
 
 async function upload(job: VideoJob): Promise<void> {
-  const already = await readPosted();
-  if (already) {
-    console.log(`この実行（${job.runId}）は投稿済み: ${already.videoUrl}。投稿しない`);
+  // 印があれば、中身を読めなくても投稿しない
+  if (existsSync(postedFile)) {
+    console.log(`この実行（${job.runId}）は投稿済み。投稿しない`);
     return;
   }
+  // 印を暗号にする鍵。無ければ、投稿する前に止める（投稿したあとで印を残せないと、二重に上がる）
+  const sealKey = need("ROUTINE_RECORD_TOKEN");
   const video = await readFile(join(workdir, "final.mp4"));
   const accessToken = await getAccessToken({
     clientId: need("YOUTUBE_CLIENT_ID"),
@@ -54,8 +52,8 @@ async function upload(job: VideoJob): Promise<void> {
   const videoId = await uploadVideo({ accessToken, video, title: job.title, description: job.description });
   const posted: Posted = { videoId, videoUrl: watchUrl(videoId) };
   // 投稿できた直後に残す（このあとの工程が失敗しても、同じ実行では二重に上げない）
-  await writeFile(postedFile, JSON.stringify(posted), "utf8");
-  console.log(`投稿した: ${posted.videoUrl}`);
+  await writeFile(postedFile, sealPosted(posted, sealKey), "utf8");
+  console.log("投稿した（URL は、台本のページに書かれる）");
 
   for (const [file, type] of [
     ["thumbnail.jpg", "image/jpeg"],
@@ -76,7 +74,7 @@ async function upload(job: VideoJob): Promise<void> {
 async function record(job: VideoJob): Promise<void> {
   const posted = await readPosted();
   if (!posted) throw new Error("投稿の結果（posted.json）が無い");
-  const { sessionUrl } = await fireRoutine({
+  await fireRoutine({
     url: need("ROUTINE_RECORD_URL"),
     token: need("ROUTINE_RECORD_TOKEN"),
     text: buildText("record", {
@@ -88,12 +86,18 @@ async function record(job: VideoJob): Promise<void> {
       videoUrl: posted.videoUrl,
     }),
   });
-  console.log(`Routine「投稿を記録する」を呼んだ ${sessionUrl}`);
+  console.log("Routine「投稿を記録する」を呼んだ");
 }
 
 async function fail(job: VideoJob): Promise<void> {
-  const posted = await readPosted();
-  const { sessionUrl } = await fireRoutine({
+  let videoUrl: string | null = null;
+  try {
+    videoUrl = (await readPosted())?.videoUrl ?? null;
+  } catch {
+    // 印はあるので、動画は上がっている。null にすると「上がっていない」と伝わってしまう
+    videoUrl = "（URL を読めなかった。YouTube Studio で確かめる）";
+  }
+  await fireRoutine({
     url: need("ROUTINE_FAILURE_URL"),
     token: need("ROUTINE_FAILURE_TOKEN"),
     text: buildText("failure", {
@@ -101,18 +105,18 @@ async function fail(job: VideoJob): Promise<void> {
       wikiKey: job.wikiKey,
       scriptPageId: job.scriptPageId,
       // 動画が上がったあとの失敗なら、その URL を渡す（やり直すと二重に上がるので、人が消すか、そのまま使うか決める）
-      videoUrl: posted?.videoUrl ?? null,
+      videoUrl,
       actionsRunUrl: process.env.GITHUB_SERVER_URL && process.env.GITHUB_REPOSITORY && process.env.GITHUB_RUN_ID
         ? `${process.env.GITHUB_SERVER_URL}/${process.env.GITHUB_REPOSITORY}/actions/runs/${process.env.GITHUB_RUN_ID}`
         : null,
     }),
   });
-  console.log(`Routine「動画失敗」を呼んだ ${sessionUrl}`);
+  console.log("Routine「動画失敗」を呼んだ");
 }
 
 async function main(): Promise<void> {
   const cmd = process.argv[2];
-  const job = loadJob();
+  const job = parseJob(await readInput(process.env));
   await mkdir(workdir, { recursive: true });
   switch (cmd) {
     case "build":
