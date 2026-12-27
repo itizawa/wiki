@@ -1,8 +1,8 @@
 // ビルドのあと（astro build と Pagefind のあと）に、ページのスクリプトを絞る CSP（script-src）を1つのファイルにまとめる。
 // - Astro（astro.config.mjs の security.csp）は、/_astro/* のスクリプト・島の読み込み・import map と、Base.astro が足す埋め込みの
-//   スクリプトのハッシュを数え、ページの <meta http-equiv="content-security-policy"> に書く。meta の CSP は必ず効いてしまい、
-//   Report-Only にできないので、ここで meta を取り除き、script-src だけを dist/csp-script-src.txt に書く。
-//   Worker（worker/index.ts）がこれを Content-Security-Policy-Report-Only のヘッダーにする
+//   スクリプトのハッシュを数え、ページの <meta http-equiv="content-security-policy"> に書く。CSP はヘッダーで出す（frame-ancestors は
+//   meta では効かない）ので、ここで meta を取り除き、script-src だけを dist/csp-script-src.txt に書く。
+//   Worker（worker/index.ts）と _headers（scripts/layout.mjs）が、ほかの絞り込みと合わせて Content-Security-Policy のヘッダーにする
 // - 検索の Pagefind（/pagefind/pagefind.js）は Astro のあとで作られるので、Astro は数えていない。'strict-dynamic' のもとでは
 //   import() で読むスクリプトにもハッシュが要るので、ここで pagefind.js のハッシュを script-src と import map（integrity）に足す
 // - どのページの script-src も import map も同じであることを確かめる（ページごとに違うと、1つのファイルでは表せない）

@@ -31,7 +31,8 @@ check(leaks.length === 0, `the files served without the Worker hold nothing of u
 
 const rules = Object.fromEntries((await readFile(join(dist, "_headers"), "utf8")).split(/\n(?=\S)/).map((block) => [block.split("\n")[0], block]));
 for (const path of ["/p/*", "/nav.*"]) check(rules[path]?.includes("content-security-policy: frame-ancestors 'none'") && rules[path].includes("strict-transport-security: "), `_headers has the security headers for ${path}`);
-check(rules["/p/*"]?.includes("content-security-policy-report-only: script-src "), "_headers has the script-src for articles (within the 2,000 character line limit)");
+const articleCsp = rules["/p/*"]?.split("\n").find((line) => line.startsWith("  content-security-policy: ")) ?? "";
+check(articleCsp.includes("; script-src ") && articleCsp.length <= 2000, `_headers enforces the script-src for articles (${articleCsp.length} of 2,000 characters)`);
 check(!rules["/p/*"]?.includes("cache-control"), "articles are not cached for long");
 check(rules["/nav.*"]?.includes("cache-control: public, max-age=31536000, immutable"), "nav files are cached for long");
 

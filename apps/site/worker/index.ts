@@ -1,5 +1,5 @@
 import { imageNameFromPath, isValidWikiKey, pagePath, resolvePagePath, wikiKeyFromHost, type PublicRoutes, type RatingSummary } from "@wiki/shared";
-import { HSTS, IMMUTABLE, SCRIPT_SRC_HEADER, SECURITY_HEADERS, WIKI_DIR } from "./headers";
+import { HSTS, IMMUTABLE, pageCsp, SECURITY_HEADERS, WIKI_DIR } from "./headers";
 
 export type Env = {
   ASSETS: { fetch(input: Request | URL): Promise<Response> };
@@ -80,7 +80,7 @@ const SCRIPT_SRC_FILE = "/csp-script-src.txt";
 
 /**
  * {@link SCRIPT_SRC_FILE} の中身。ビルドごとに変わるが、Worker とアセットは一緒に出す（版がずれない）ので、Worker が動いている間は覚えておく。
- * 無いとき（ビルドしていない手元の `wrangler dev` など）は null で、ヘッダーを出さない
+ * 無いとき（ビルドしていない手元の `wrangler dev` など）は null で、スクリプトを絞らない
  */
 const scriptSrcs = new WeakMap<Env["ASSETS"], Promise<string | null>>();
 
@@ -101,13 +101,13 @@ function scriptSrc(env: Env, url: URL): Promise<string | null> {
 
 const isHtml = (res: Response) => res.headers.get("content-type")?.startsWith("text/html") ?? false;
 
-/** 共通のヘッダーを付ける。`scriptSrc` は HTML の応答のときだけ渡す（Report-Only の CSP） */
+/** 共通のヘッダーを付ける。`scriptSrc` は HTML の応答のときだけ渡す（CSP に足して、許していないスクリプトを止める） */
 function withSecurityHeaders(res: Response, url: URL, scriptSrc: string | null): Response {
   const headers = new Headers(res.headers);
-  for (const [name, value] of Object.entries(SECURITY_HEADERS)) {
+  const common = scriptSrc ? { ...SECURITY_HEADERS, "content-security-policy": pageCsp(scriptSrc) } : SECURITY_HEADERS;
+  for (const [name, value] of Object.entries(common)) {
     if (!headers.has(name)) headers.set(name, value);
   }
-  if (scriptSrc && !headers.has(SCRIPT_SRC_HEADER)) headers.set(SCRIPT_SRC_HEADER, scriptSrc);
   if (url.protocol === "https:") headers.set("strict-transport-security", HSTS);
   return new Response(res.body, { status: res.status, statusText: res.statusText, headers });
 }

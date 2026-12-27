@@ -1,12 +1,11 @@
 import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { layOut } from "./layout.mjs";
 
 let dist = "";
 afterEach(async () => {
-  vi.restoreAllMocks();
   await rm(dist, { recursive: true, force: true });
 });
 
@@ -33,13 +32,16 @@ describe("layOut", () => {
     await expect(layOut(dist, ["a", "b"])).rejects.toThrow("aaaaaaaaaa.html");
   });
 
-  it("leaves out only the Report-Only script-src when it does not fit in a _headers line", async () => {
-    vi.spyOn(console, "warn").mockImplementation(() => {});
-    await build({ "a/index.html": "", "csp-script-src.txt": `script-src ${"x".repeat(2000)}` });
+  it("enforces script-src on articles, in one CSP with the other directives", async () => {
+    await build({ "a/index.html": "" });
     await layOut(dist, ["a"]);
     const headers = await readFile(join(dist, "_headers"), "utf8");
-    expect(headers).toContain("/p/*\n  content-security-policy: frame-ancestors");
-    expect(headers).not.toContain("report-only");
-    expect(console.warn).toHaveBeenCalled();
+    expect(headers).toMatch(/\/p\/\*\n {2}content-security-policy: frame-ancestors 'none'; .*; object-src 'none'; script-src 'self'\n/);
+    expect(headers.match(/script-src/g)).toHaveLength(1);
+  });
+
+  it("stops when the CSP does not fit in a _headers line", async () => {
+    await build({ "a/index.html": "", "csp-script-src.txt": `script-src ${"x".repeat(2000)}` });
+    await expect(layOut(dist, ["a"])).rejects.toThrow("too long");
   });
 });

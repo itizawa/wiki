@@ -18,8 +18,7 @@ const FRAME_SRC = [
 
 /**
  * どの応答にも付けるヘッダー。応答が自分で付けたもの（限定公開の no-referrer、画像の CSP など）は上書きしない。
- * ここでは、枠に入れさせないことと、base・object だけを絞る。スクリプト（`script-src`）は、ビルドが数えたハッシュを
- * Report-Only の CSP で別に出している（{@link SCRIPT_SRC_HEADER}）。
+ * ここでは、枠に入れさせないことと、base・object だけを絞る。HTML の応答には、スクリプトの制限も足す（{@link pageCsp}）。
  */
 export const SECURITY_HEADERS = {
   "content-security-policy": `frame-ancestors 'none'; frame-src ${FRAME_SRC}; base-uri 'self'; object-src 'none'`,
@@ -34,10 +33,10 @@ export const SECURITY_HEADERS = {
 export const HSTS = "max-age=15552000; includeSubDomains";
 
 /**
- * `script-src` は、まず Report-Only で出す（違反しても止めず、ブラウザのコンソールに出るだけ。報告の送り先は持たない）。
- * 本番で違反が出ないことを確かめてから、`content-security-policy` へ移す（docs/operations.md の「公開サイトの CSP」）
+ * HTML の応答に付ける CSP。どの応答にも付けるものに、ビルドが数えた `script-src`（scripts/csp.mjs）を足す。
+ * 許していないスクリプトは動かない（docs/operations.md の「公開サイトの CSP」）
  */
-export const SCRIPT_SRC_HEADER = "content-security-policy-report-only";
+export const pageCsp = (scriptSrc: string): string => `${SECURITY_HEADERS["content-security-policy"]}; ${scriptSrc}`;
 
 /** 名前が同じなら中身も同じファイルのキャッシュ。`/_astro/*` に付ける `_headers`（src/integrations/public-files.mjs）と同じ値 */
 export const IMMUTABLE = "public, max-age=31536000, immutable";
