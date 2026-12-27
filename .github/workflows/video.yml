@@ -49,8 +49,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
-      # 入力は、シェルに埋め込まず、JSON にして環境変数で渡す（台本・タイトルの中の文字を、コマンドとして読ませない）
-      JOB_JSON: ${{ toJSON(inputs) }}
+      # 入力（台本・録音の URL など）は、ここに書かない。env の値は、ステップごとに実行ログに出て、公開リポジトリでは誰でも読める。
+      # cli.ts が、イベントのファイル（GITHUB_EVENT_PATH）から読む。シェルにも埋め込まない（中の文字を、コマンドとして読ませない）
       VIDEO_WORKDIR: ${{ github.workspace }}/.video-work
       ROUTINE_RECORD_URL: ${{ secrets.ROUTINE_RECORD_URL }}
       ROUTINE_RECORD_TOKEN: ${{ secrets.ROUTINE_RECORD_TOKEN }}
@@ -63,7 +63,8 @@ jobs:
         with:
           node-version-file: .nvmrc
 
-      # 投稿済みの印。同じ runId で投稿に成功していれば、ここで見つかる（組み立ても投稿もしない）
+      # 投稿済みの印。同じ runId で投稿に成功していれば、ここで見つかる（組み立ても投稿もしない）。
+      # キャッシュはフォークの PR からも読めるので、中身（動画の URL）は暗号にしてある（apps/video/src/posted.ts）
       - id: posted
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:

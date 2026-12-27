@@ -46,7 +46,8 @@ async function hasFilters(names: string[]): Promise<boolean> {
 }
 
 export async function defaultDownload(url: string, dest: string): Promise<void> {
-  if (!url.startsWith("https://")) throw new Error("https 以外の URL は取らない");
+  // URL として読めないものを fetch に渡すと、エラーのメッセージに URL が入り、実行ログに出る
+  if (!url.startsWith("https://") || !URL.canParse(url)) throw new Error("https 以外の URL は取らない");
   const res = await fetch(url, { redirect: "follow", signal: AbortSignal.timeout(120_000) });
   if (!res.ok) throw new Error(`ダウンロードに失敗した（${res.status}）`);
   const buf = Buffer.from(await res.arrayBuffer());
