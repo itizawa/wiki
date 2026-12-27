@@ -17,7 +17,7 @@ export default defineConfig({
   // CSP の script-src。Astro が /_astro/* のスクリプト・島の読み込み・import map のハッシュを数える。埋め込みのスクリプトのハッシュは Base.astro が足す。
   // 'strict-dynamic'：許したスクリプトが読み込むスクリプト（AdSense の広告のコードなど、読み込む先が多く変わるもの）も許す。
   // 'strict-dynamic' が効くブラウザでは 'self' と URL は無視され、効かない古いブラウザでだけ使われる。'wasm-unsafe-eval' は検索（Pagefind）の WebAssembly。
-  // Astro はこれをページの meta に書くが、ビルドのあと scripts/csp.mjs が meta を取り除き、Worker が Report-Only のヘッダーにする
+  // Astro はこれをページの meta に書くが、ビルドのあと scripts/csp.mjs が meta を取り除き、ほかの絞り込みと合わせてヘッダーにする
   // （決まりは docs/operations.md の「公開サイトの CSP」）
   security: {
     csp: {

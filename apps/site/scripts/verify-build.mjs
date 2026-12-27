@@ -372,11 +372,11 @@ check(!(await read("wiki/404.html")).includes("ld+json") && !unlisted.includes("
 check(/<meta name="description" content="[^"]*この wiki の紹介文です/.test(await read("wiki/index.html")), "the top has a description from the intro text");
 check(!/<meta name="description"/.test(notesIndex), "a top without an intro text has no description");
 
-// CSP：ページのスクリプトがすべて script-src（csp-script-src.txt。Worker が Report-Only のヘッダーにする）で許されること。
+// CSP：ページのスクリプトがすべて script-src（csp-script-src.txt。Content-Security-Policy のヘッダーになる）で許されること。許されていないスクリプトは、本番で動かない。
 // 'strict-dynamic' のもとでは 'self' と URL は無視されるので、どのスクリプトもハッシュで許されていなければならない
 // - 埋め込みのスクリプト（JSON-LD は実行されないので除く）と import map：中身のハッシュが script-src にある
 // - <script src> と import()：同じオリジンのファイルで、import map の integrity にあり、その値がファイルのハッシュと合い、script-src にある
-// - ページに Astro の CSP の meta が残っていない（meta の CSP は Report-Only にできず、必ず効いてしまう）
+// - ページに Astro の CSP の meta が残っていない（CSP はヘッダーで出す。meta が残ると、Pagefind のハッシュが入っていないほうも効いて、検索が動かない）
 const sha256 = (content) => `sha256-${createHash("sha256").update(content).digest("base64")}`;
 const scriptSrc = (await read("csp-script-src.txt")).trim();
 const allowed = new Set(scriptSrc.split(" ").filter((s) => s.startsWith("'sha256-")).map((s) => s.slice(1, -1)));

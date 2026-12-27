@@ -6,7 +6,7 @@
 // - Worker を通らないぶんのヘッダーは、_headers に書く（値は worker/headers.ts と共通）
 import { access, appendFile, mkdir, readdir, readFile, rename } from "node:fs/promises";
 import { join } from "node:path";
-import { HSTS, IMMUTABLE, SCRIPT_SRC_HEADER, SECURITY_HEADERS, WIKI_DIR } from "../worker/headers.ts";
+import { HSTS, IMMUTABLE, pageCsp, SECURITY_HEADERS, WIKI_DIR } from "../worker/headers.ts";
 import { CSP_FILE } from "./csp.mjs";
 
 /** _headers の1行の長さの上限（Cloudflare の決まり） */
@@ -40,12 +40,14 @@ export async function layOut(dist, wikis) {
 
   const common = { ...SECURITY_HEADERS, "strict-transport-security": HSTS };
   const scriptSrc = (await readFile(join(dist, CSP_FILE), "utf8")).trim();
-  const fits = `  ${SCRIPT_SRC_HEADER}: ${scriptSrc}`.length <= MAX_HEADER_LINE;
-  // 知らせるだけの CSP なので、長すぎても公開は止めない（CI では verify-layout.mjs が落とす）
-  if (!fits) console.warn(`layout: script-src is too long for _headers; articles are served without ${SCRIPT_SRC_HEADER}`);
+  const csp = pageCsp(scriptSrc);
+  // 長すぎる行は Cloudflare が読まず、記事の CSP が丸ごと外れる。気づかずに出さないよう、ここで止める。
+  // 長さを決めるのはコード（スクリプトの数）で、記事の中身ではない。CI の build:sample も同じところで落ちる
+  const line = `  content-security-policy: ${csp}`.length;
+  if (line > MAX_HEADER_LINE) throw new Error(`layout: the CSP for articles is too long for _headers (${line} > ${MAX_HEADER_LINE} characters)`);
   await appendFile(
     join(dist, "_headers"),
-    `\n${rule("/p/*", { ...common, ...(fits && { [SCRIPT_SRC_HEADER]: scriptSrc }) })}\n${rule("/nav.*", { ...common, "cache-control": IMMUTABLE })}`,
+    `\n${rule("/p/*", { ...common, "content-security-policy": csp })}\n${rule("/nav.*", { ...common, "cache-control": IMMUTABLE })}`,
   );
 }
 

@@ -83,21 +83,25 @@ packages/shared  型、zodスキーマ（構造操作）、URLルール、構造
 
 ### 公開サイトの CSP
 
-公開サイト（`apps/site`）の CSP は2つに分けて出している。Worker を通る応答には Worker（`apps/site/worker/index.ts`）が、Worker を通らない記事（`/p/*`）とツリーナビ（`/nav.*`）には `_headers`（`apps/site/scripts/layout.mjs`）が付ける。値は `worker/headers.ts` で共通。
+公開サイト（`apps/site`）は、許していないスクリプトを CSP で止めている。Worker を通る応答には Worker（`apps/site/worker/index.ts`）が、Worker を通らない記事（`/p/*`）とツリーナビ（`/nav.*`）には `_headers`（`apps/site/scripts/layout.mjs`）が付ける。値は `worker/headers.ts` で共通。
 
-| ヘッダー | 中身 | 決めているところ |
+`Content-Security-Policy` の1つのヘッダーに、次の2つを `;` でつないで出す。
+
+| 中身 | 付ける応答 | 決めているところ |
 |---|---|---|
-| `Content-Security-Policy`（止める） | `frame-ancestors 'none'`・`frame-src`・`base-uri 'self'`・`object-src 'none'` | `worker/headers.ts` の `SECURITY_HEADERS` |
-| `Content-Security-Policy-Report-Only`（止めずに知らせる） | `script-src`（ハッシュと `'strict-dynamic'`）。HTML の応答にだけ付ける | ビルドが書く `dist/csp-script-src.txt` |
+| `frame-ancestors 'none'`・`frame-src`・`base-uri 'self'`・`object-src 'none'` | すべて | `worker/headers.ts` の `SECURITY_HEADERS` |
+| `script-src`（ハッシュと `'strict-dynamic'`） | HTML だけ | ビルドが書く `dist/csp-script-src.txt`（つなぐのは `worker/headers.ts` の `pageCsp`） |
 
-`script-src` は、いまは Report-Only で、違反してもスクリプトは止まらず、ブラウザのコンソールに出るだけ。報告の送り先（`report-to`）は用意していない。
+違反したスクリプトは動かず、ブラウザのコンソールに出る。報告の送り先（`report-to`）は用意していない。
+
+`_headers` の1行は2,000文字まで（Cloudflare の決まり）。スクリプトが増えて超えると、`scripts/layout.mjs` がビルドを止める（CI の `build:sample` で先に落ちる）。
 
 #### script-src のでき方
 
 1. Astro（`astro.config.mjs` の `security.csp`）が、`/_astro/*` のスクリプト・島の読み込み・import map のハッシュを数え、ページの `<meta http-equiv="content-security-policy">` に書く。`'strict-dynamic'` のもとでは `'self'` が無視されるので、`<script src>` と `import()` で読むスクリプトも、import map の `integrity` とハッシュで許す
 2. `is:inline` で埋め込むスクリプトは Astro が数えないので、`src/layouts/Base.astro` が `Astro.csp.insertScriptHash` で足す（中身は `src/lib/inlineScripts.ts`）
-3. ビルドのあと `scripts/csp.mjs` が、ページから meta を取り除き（meta の CSP は Report-Only にできず、必ず効いてしまうため）、`script-src` を `dist/csp-script-src.txt` に書く。Astro のあとで作られる検索の `/pagefind/pagefind.js` のハッシュも、ここで import map と `script-src` に足す。ページごとに `script-src` が違うとビルドを止める
-4. Worker は、このファイルを1度読んで覚え、HTML の応答に `Content-Security-Policy-Report-Only` として付ける
+3. ビルドのあと `scripts/csp.mjs` が、ページから meta を取り除き（CSP はヘッダーで出すため。`frame-ancestors` は meta では効かない）、`script-src` を `dist/csp-script-src.txt` に書く。Astro のあとで作られる検索の `/pagefind/pagefind.js` のハッシュも、ここで import map と `script-src` に足す。ページごとに `script-src` が違うとビルドを止める
+4. Worker は、このファイルを1度読んで覚え、HTML の応答の `Content-Security-Policy` に足す。記事の分は、`scripts/layout.mjs` が `_headers` に書く
 
 `'strict-dynamic'` は、許したスクリプトが作ったスクリプトも許す。AdSense の広告のコードは読み込む先が多く変わるので、URL を並べずにこれで許している。`'strict-dynamic'` の効かない古いブラウザのために、`'self'` と `https://www.googletagmanager.com`・`https://pagead2.googlesyndication.com` も並べてある。`'wasm-unsafe-eval'` は検索（Pagefind）の WebAssembly のため。
 
@@ -112,14 +116,22 @@ packages/shared  型、zodスキーマ（構造操作）、URLルール、構造
 - `type="application/ld+json"` の JSON-LD は実行されないので、CSP の対象外
 - `pnpm --filter @wiki/site build:sample` の検査（`scripts/verify-build.mjs`）が、すべてのページのスクリプトが `script-src` で許されていること（埋め込みのスクリプトと import map のハッシュ、`<script src>` の integrity とファイルのハッシュ）、外のスクリプトを直に書いていないこと、meta の CSP が残っていないことを確かめる。食い違えば CI が落ちる
 
-#### 本番の CSP へ移すとき
+#### Cloudflare が足すスクリプト
 
-Report-Only の間に、本番で違反が出ないことを人が確かめてから移す。
+Cloudflare は、配るときに HTML へ自分のスクリプトを足すことがある。ビルドには無いのでハッシュで許せず、この CSP のもとでは動かない。2026-12-27 に本番で見えたのは次の2つ。サイトの動きには関わらない。
 
-1. 本番の公開サイトをいくつかの wiki・ページ（トップ・記事・検索・限定公開・404、広告の出るページ）で開き、ブラウザの開発者ツールのコンソールに `Content Security Policy` の警告（`[Report Only]`）が出ないことを見る。検索で何か探し、評価・メニュー・サイドバーも動かす。AdSense の広告が実際に出ているページでも見る
+- Web Analytics（`static.cloudflareinsights.com` の beacon）：ブラウザから送る計測が取れない。アクセスの数字は Google アナリティクスで見る。使わないなら、Cloudflare のダッシュボードで自動の挿入を切ると、コンソールの警告も消える
+- ボット判定（JavaScript Detections。`/cdn-cgi/challenge-platform/`）：判定のスクリプトが動かない。Cloudflare は、CSP の nonce があれば自分のスクリプトにも付けるが、記事のヘッダーは `_headers` の決まった値なので、毎回変わる nonce を付けられない
+
+#### スクリプトや CSP を変えたあと
+
+1. 公開サイトの wiki・ページ（トップ・記事・検索・限定公開・404）をいくつか開き、ブラウザの開発者ツールのコンソールに、上の2つのほかに `Content Security Policy` の違反が出ないことを見る。検索・評価・メニュー・サイドバーも動かす
 2. 違反が出たら、上の決まりに沿ってスクリプトを直す（`script-src` にホストや `'unsafe-inline'` を足して済ませない）
-3. 違反が出なくなったら、`worker/headers.ts` の `SCRIPT_SRC_HEADER` を `content-security-policy` の側へ移す。本番の CSP は1つのヘッダーに `;` でつなぐ（`SECURITY_HEADERS` の値のあとに `script-src` を足す）。`worker/index.test.ts` も合わせる
-4. 移したあとも、しばらくはコンソールと、GA の数字・AdSense の表示が落ちていないかを見る
+3. GA の数字が落ちていないかを見る
+
+AdSense を初めて入れる wiki では、広告の出るページも見る。Google の案内（<https://support.google.com/adsense/answer/16283098>）は、すべての `<script>` に nonce を付け、`'unsafe-eval'` も許す CSP で、ここの `script-src` にはどちらも無い。2026-12-27 の時点で AdSense を入れた公開中の wiki は無く、本物の広告では確かめていない。
+
+元に戻すとき（どこかのスクリプトが止まったとき）は、この変更の PR を revert する。
 
 ### 無料プランの上限と大量アクセス
 
