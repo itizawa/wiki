@@ -10,6 +10,7 @@ allowBuilds:
 
 # pnpm 12 は、公開から1日経っていない版を入れない（乗っ取られた版を掴まないため）。
 # @cloudflare/workers-types は型定義だけで、ほぼ毎日新しい版が出るので、この待ちから外す
+# Renovate にも同じ待ちを入れている（renovate.json の minimumReleaseAge）。ここを変えたら、そちらも合わせる
 minimumReleaseAgeExclude:
   - "@cloudflare/workers-types"
 
