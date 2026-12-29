@@ -13,6 +13,16 @@
       "groupName": "minor-and-patch"
     },
     {
+      "description": "npm の依存は、公開から1日たった版だけを PR にする。pnpm 12 が、公開から1日たっていない版を入れるのを拒み（既定の minimumReleaseAge）、CI の pnpm install が落ちるため",
+      "matchDatasources": ["npm"],
+      "minimumReleaseAge": "1 day"
+    },
+    {
+      "description": "pnpm 側の待ちから外している依存（pnpm-workspace.yaml の minimumReleaseAgeExclude）は、ここでも待たない",
+      "matchPackageNames": ["@cloudflare/workers-types"],
+      "minimumReleaseAge": null
+    },
+    {
       "description": "apps/site の TypeScript は 6 に留める。astro check（@astrojs/check）が TypeScript 7.0 に対応していないため",
       "matchFileNames": ["apps/site/package.json"],
       "matchPackageNames": ["typescript"],
