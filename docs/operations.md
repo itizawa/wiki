@@ -306,15 +306,18 @@ pnpm typecheck
 pnpm test
 ```
 
-`packages/shared` では、テストの抜けを [mutator](https://github.com/mizchi/mutator)（ミューテーションテスト。コードを一時的に書き換えて、テストが落ちるかを見る）で探せる。元のファイルは変わらない。CI では動かさない。
+`packages/shared` では、テストの抜けを [StrykerJS](https://stryker-mutator.io/)（ミューテーションテスト。コードを一時的に書き換えて、テストが落ちるかを見る）で探せる。写しの上で動くので、元のファイルは変わらない。CI では動かさない。
 
 ```sh
 cd packages/shared
-pnpm exec mutator --since origin/main   # main から変えた所だけ（変更が小さければ数秒）
-pnpm exec mutator                       # 全部（初回は7分ほど）
+pnpm exec stryker run                                    # 全部（初回は4分ほど。2回目からは変えた所だけで、数秒）
+pnpm exec stryker run --mutate src/home.ts               # 1つのファイルだけ
+pnpm exec stryker run --mutate src/home.ts:70-90 --force # 行を指定して、前回の結果を使わずに
 ```
 
-`Survived` は書き換えてもテストが通った所、`NoCoverage` はテストが通らない所。`packages/shared` のテストだけで判定するので、ほかのパッケージのテストが確かめている所も出る。文言や正規表現の細かい書き換えも多いので、点数は追わず、直す価値のある抜けだけを拾う。
+結果は端末と `packages/shared/reports/mutation/mutation.html` に出る。`Survived` は書き換えてもテストが通った所、`NoCoverage` はテストが通らない所。`packages/shared` のテストだけで判定するので、ほかのパッケージのテストが確かめている所も出る。文言や正規表現の細かい書き換えも多いので、点数は追わず、直す価値のある抜けだけを拾う。
+
+`Non-optional OptionalMemberExpression` というエラーで止まったら、`a?.b!.startsWith()` のように `?.` のあとに `!.` でメソッドを呼んでいる所がある（10.3.0 の不具合）。`a?.b?.startsWith()` に書き換えると動く。
 
 スキーマを変えたら `pnpm db:generate` でマイグレーションを生成する。
 

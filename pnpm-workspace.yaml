@@ -25,3 +25,9 @@ overrides:
   # 脆弱性（GHSA-3g3m-2fjr-6pw4）が直った版に上がらない。13.0.7 には別の脆弱性（GHSA-qxr8-q827-836c）があるので、14.0.9 以上にする。
   # workbox-build が使うのは globSync の cwd・follow・ignore だけで、14 でも変わらない。workbox-build が glob 14 以上を使うようになったら消す
   glob: ^15.0.0
+  # packages/shared > @stryker-mutator/core 10.3.0（dev 依存。テストの抜けを探す）> typed-rest-client 2.3.1 が qs 6.15.1 を固定していて、
+  # 脆弱性（GHSA-q8mj-m7cp-5q26、GHSA-x5fp-wj9c-mxmx、GHSA-4mjr-xmp4-gh2g、GHSA-6pq8-jhm2-2vcw）が直った版に上がらない。typed-rest-client が qs 6.16.1 以上を使うようになったら消す
+  typed-rest-client>qs: ^6.16.1
+  # @stryker-mutator/core 10.3.0 が minimatch ~10.2.4 を使っていて、脆弱性（GHSA-g3hv-75wg-m249、GHSA-c859-jr93-m5j4）が直った 11.0.8 に上がらない。
+  # Stryker が使うのはファイル名の照合だけ。Stryker が minimatch 11.0.8 以上を使うようになったら消す
+  "@stryker-mutator/core>minimatch": ^11.0.8
