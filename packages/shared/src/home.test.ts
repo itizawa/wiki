@@ -53,6 +53,11 @@ describe("validateHomeBlocks", () => {
     const many = Array.from({ length: HOME_BLOCKS_MAX + 1 }, (_, i) => block({ id: `b${i}`, row: i + 1 }));
     expect(validateHomeBlocks(many)).toMatch(/個まで/);
   });
+
+  it("accepts exactly the maximum number of blocks", () => {
+    const full = Array.from({ length: HOME_BLOCKS_MAX }, (_, i) => block({ id: `b${i}`, row: i + 1 }));
+    expect(validateHomeBlocks(full)).toBeNull();
+  });
 });
 
 describe("sortHomeBlocks", () => {
