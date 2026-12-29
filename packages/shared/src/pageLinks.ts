@@ -35,7 +35,7 @@ function withoutCode(md: string): string {
     const rest = line.slice(CONTAINER.exec(line)![0].length);
     if (fence !== null) {
       const close = /^(`{3,}|~{3,})[ \t]*$/.exec(rest);
-      if (close?.[1]!.startsWith(fence)) fence = null;
+      if (close?.[1]?.startsWith(fence)) fence = null;
       continue;
     }
     const open = /^(`{3,}(?=[^`]*$)|~{3,})/.exec(rest);

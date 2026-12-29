@@ -12,7 +12,8 @@ wrangler.e2e.toml
 .data
 playwright-report
 test-results
-.mutator
+.stryker-tmp
+packages/shared/reports
 
 # BEGIN AI-DLC:gitignore
 # AI-DLC: local working files
