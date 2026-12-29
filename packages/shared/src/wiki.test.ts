@@ -8,6 +8,8 @@ import {
   isGaMeasurementId,
   isSearchConsoleVerification,
   isValidWikiKey,
+  isWikiIconUrl,
+  updateWikiInput,
   updateWikiSettingsInput,
   wikiKeyFromHost,
   wikiOrigin,
@@ -45,6 +47,23 @@ describe("wiki key", () => {
   });
 });
 
+describe("wiki icon", () => {
+  // この値は公開サイトと管理画面で、画像の URL として出る
+  it("accepts http(s) URLs and uploaded images only", () => {
+    const image = `/images/${"a".repeat(24)}.png`;
+    for (const ok of ["https://example.com/a.png", "http://example.com/a.png", image]) expect(isWikiIconUrl(ok), ok).toBe(true);
+    for (const bad of ["javascript:alert(1)", "data:image/png;base64,AAAA", "file:///etc/passwd", "/a.png", "/images/../a.png", "a.png", ""]) expect(isWikiIconUrl(bad), bad).toBe(false);
+  });
+
+  it("is trimmed, can be removed with null, and is needed only when the name is not changed", () => {
+    expect(updateWikiInput.parse({ iconUrl: " https://example.com/a.png " })).toEqual({ iconUrl: "https://example.com/a.png" });
+    expect(updateWikiInput.parse({ iconUrl: null })).toEqual({ iconUrl: null });
+    expect(updateWikiInput.parse({ name: " docs " })).toEqual({ name: "docs" });
+    expect(updateWikiInput.safeParse({}).success).toBe(false);
+    expect(updateWikiInput.safeParse({ iconUrl: "javascript:alert(1)" }).success).toBe(false);
+  });
+});
+
 describe("wiki origin", () => {
   it("is the key as a subdomain of the base domain", () => {
     expect(wikiOrigin("notes", "hatchery-works.com")).toBe("https://notes.hatchery-works.com");
@@ -61,6 +80,8 @@ describe("wiki origin", () => {
     for (const host of ["hatchery-works.com", "wiki-admin.hatchery-works.com", "a.b.hatchery-works.com", "notes.example.com", "x.workers.dev"]) {
       expect(wikiKeyFromHost(host, "hatchery-works.com"), host).toBeNull();
     }
+    // 長さが同じだけの別のドメイン
+    expect(wikiKeyFromHost("notes.hatchery-w0rks.com", "hatchery-works.com")).toBeNull();
   });
 });
 
@@ -112,6 +133,7 @@ describe("wiki settings (Google Analytics, Search Console and AdSense)", () => {
     expect(updateWikiSettingsInput.parse({ gaMeasurementId: " G-ABCD1234 " })).toEqual({ gaMeasurementId: "G-ABCD1234" });
     expect(updateWikiSettingsInput.parse({ gaMeasurementId: null, searchConsoleVerification: " " })).toEqual({ gaMeasurementId: null, searchConsoleVerification: null });
     expect(updateWikiSettingsInput.safeParse({}).success).toBe(false);
+    for (const one of [{ searchConsoleVerification: null }, { gaPropertyId: null }, { sitePublic: false }]) expect(updateWikiSettingsInput.parse(one)).toEqual(one);
     expect(updateWikiSettingsInput.safeParse({ gaMeasurementId: "UA-12345-1" }).success).toBe(false);
     expect(updateWikiSettingsInput.safeParse({ gaMeasurementId: 1 }).success).toBe(false);
     expect(updateWikiSettingsInput.safeParse({ searchConsoleVerification: '<meta name="google-site-verification" content="abc" />' }).success).toBe(false);

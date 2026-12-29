@@ -24,6 +24,15 @@ describe("xPostWeight", () => {
     expect(xPostWeight("公開しました https://wiki.example.com/guide/start です")).toBe(12 + 1 + 23 + 1 + 4);
   });
 
+  it("counts letters up to U+10FF and general punctuation as one, and the next character as two", () => {
+    for (const cp of [0x10ff, 0x2000, 0x200d, 0x2010, 0x2019, 0x201f, 0x2032, 0x2037]) expect(xPostWeight(String.fromCodePoint(cp)), cp.toString(16)).toBe(1);
+    for (const cp of [0x1100, 0x1fff, 0x200e, 0x200f, 0x2020, 0x2031, 0x2038, 0x2026]) expect(xPostWeight(String.fromCodePoint(cp)), cp.toString(16)).toBe(2);
+  });
+
+  it("counts an http URL like an https one", () => {
+    expect(xPostWeight("http://example.com/abc")).toBe(23);
+  });
+
   it("counts an emoji outside the basic plane as two", () => {
     expect(xPostWeight("🎉")).toBe(2);
   });
@@ -69,6 +78,14 @@ describe("blueskyConnectInput", () => {
     for (const handle of ["", "wiki", "not a handle", "https://bsky.app/profile/a.bsky.social", "-a.bsky.social", "did:plc:short"]) {
       expect(blueskyConnectInput.safeParse({ handle }).success).toBe(false);
     }
+  });
+
+  it("takes a handle of up to 253 characters", () => {
+    const of = (length: number) => `${"a".repeat(length - 192)}.${"b".repeat(63)}.${"c".repeat(63)}.${"d".repeat(63)}`.slice(0, length);
+    expect(of(253)).toHaveLength(253);
+    expect(blueskyConnectInput.safeParse({ handle: of(253) }).success).toBe(true);
+    expect(of(254)).toHaveLength(254);
+    expect(blueskyConnectInput.safeParse({ handle: of(254) }).success).toBe(false);
   });
 });
 

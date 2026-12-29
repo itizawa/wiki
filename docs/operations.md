@@ -317,6 +317,8 @@ pnpm exec stryker run --mutate src/home.ts:70-90 --force # 行を指定して、
 
 結果は端末と `packages/shared/reports/mutation/mutation.html` に出る。`Survived` は書き換えてもテストが通った所、`NoCoverage` はテストが通らない所。`packages/shared` のテストだけで判定するので、ほかのパッケージのテストが確かめている所も出る。文言や正規表現の細かい書き換えも多いので、点数は追わず、直す価値のある抜けだけを拾う。
 
+テストだけを足したあとは、`--force` を付けて測り直す。2回目からの実行は前回の結果を使うので、ファイルを読み込むときに決まる所（zod のスキーマや定数）は、足したテストで見つけられるようになっても `Survived`・`NoCoverage` のまま残る。
+
 `Non-optional OptionalMemberExpression` というエラーで止まったら、`a?.b!.startsWith()` のように `?.` のあとに `!.` でメソッドを呼んでいる所がある（10.3.0 の不具合）。`a?.b?.startsWith()` に書き換えると動く。
 
 スキーマを変えたら `pnpm db:generate` でマイグレーションを生成する。

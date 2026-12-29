@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { audioIdsInBody, audioMarkdown, audioStart, matchAudio, audioIdOfObjectName, audioObjectName, durationMsOf, formatDuration, sniffAudioType } from "./audio";
+import { audioIdsInBody, audioTypeOfName, formatBytes, audioMarkdown, audioStart, matchAudio, audioIdOfObjectName, audioObjectName, durationMsOf, formatDuration, sniffAudioType } from "./audio";
 
 const pad = (...b: number[]) => new Uint8Array([...b, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
 const text = (s: string) => new TextEncoder().encode(`${s}\0\0\0\0\0\0\0\0`);
@@ -22,11 +22,35 @@ describe("audio", () => {
     expect(sniffAudioType(new TextEncoder().encode("<svg/>"))).toBeNull();
   });
 
+  it("needs every byte of a signature, not just some of them", () => {
+    for (const at of [0, 1, 2, 3]) {
+      const webm = pad(0x1a, 0x45, 0xdf, 0xa3);
+      webm[at] = 0;
+      expect(sniffAudioType(webm), `byte ${at}`).toBeNull();
+    }
+    expect(sniffAudioType(text("XXXX\0\0\0\0WAVEfmt "))).toBeNull();
+    // MP3：同期の11bitがそろっていない（1つめ・2つめ）、版が予約（3つめ）
+    for (const [b0, b1] of [[0xfe, 0xfb], [0xff, 0x7b], [0xff, 0xeb]] as const) {
+      expect(sniffAudioType(pad(b0, b1, 0x90)), `${b0} ${b1}`).toBeNull();
+    }
+  });
+
   it("names objects after the row id", () => {
     const id = "123e4567-e89b-42d3-a456-426614174000";
     expect(audioObjectName(id, "audio/mp4")).toBe(`${id}.m4a`);
     expect(audioIdOfObjectName(`${id}.m4a`)).toBe(id);
     expect(audioIdOfObjectName("abc.png")).toBeNull();
+    // 前後に何か付いた名前は、置き場所の外を指しうるので受けない
+    expect(audioIdOfObjectName(`../${id}.m4a`)).toBeNull();
+    expect(audioIdOfObjectName(`${id}.m4a/x`)).toBeNull();
+    expect(audioIdOfObjectName(`${id}.exe`)).toBeNull();
+  });
+
+  it("tells the type from the extension, and gives up on others", () => {
+    expect(audioTypeOfName("a.webm")).toBe("audio/webm");
+    expect(audioTypeOfName("a.b.m4a")).toBe("audio/mp4");
+    expect(audioTypeOfName("a.png")).toBeNull();
+    expect(audioTypeOfName("a")).toBeNull();
   });
 
   it("reads durations", () => {
@@ -35,8 +59,23 @@ describe("audio", () => {
     expect(durationMsOf("")).toBeNull();
     expect(durationMsOf(-1)).toBeNull();
     expect(durationMsOf(Infinity)).toBeNull();
+    expect(durationMsOf(0)).toBe(0);
+    expect(durationMsOf("  ")).toBeNull();
+    expect(durationMsOf(null)).toBeNull();
+    // 1日以上は、読み違いとみなす
+    expect(durationMsOf(24 * 60 * 60_000 - 1)).toBe(86_399_999);
+    expect(durationMsOf(24 * 60 * 60_000)).toBeNull();
     expect(formatDuration(185_000)).toBe("3:05");
     expect(formatDuration(3_723_000)).toBe("1:02:03");
+  });
+
+  it("writes sizes in B, KB and MB", () => {
+    expect(formatBytes(0)).toBe("0 B");
+    expect(formatBytes(1023)).toBe("1023 B");
+    expect(formatBytes(1024)).toBe("1 KB");
+    expect(formatBytes(1536)).toBe("2 KB");
+    expect(formatBytes(1024 * 1024)).toBe("1.0 MB");
+    expect(formatBytes(1.25 * 1024 * 1024)).toBe("1.3 MB");
   });
 });
 
