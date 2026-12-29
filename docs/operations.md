@@ -306,6 +306,16 @@ pnpm typecheck
 pnpm test
 ```
 
+`packages/shared` では、テストの抜けを [mutator](https://github.com/mizchi/mutator)（ミューテーションテスト。コードを一時的に書き換えて、テストが落ちるかを見る）で探せる。元のファイルは変わらない。CI では動かさない。
+
+```sh
+cd packages/shared
+pnpm exec mutator --since origin/main   # main から変えた所だけ（変更が小さければ数秒）
+pnpm exec mutator                       # 全部（初回は7分ほど）
+```
+
+`Survived` は書き換えてもテストが通った所、`NoCoverage` はテストが通らない所。`packages/shared` のテストだけで判定するので、ほかのパッケージのテストが確かめている所も出る。文言や正規表現の細かい書き換えも多いので、点数は追わず、直す価値のある抜けだけを拾う。
+
 スキーマを変えたら `pnpm db:generate` でマイグレーションを生成する。
 
 CI（`ci.yml`）は、PR で次のジョブを並べて走らせる。どれも、まず `scope` が確かめるパッケージを決めて（`scripts/ci-scope.sh`）から始まる。
