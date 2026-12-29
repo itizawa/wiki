@@ -9,6 +9,7 @@ describe("resolveHome", () => {
     expect(resolveHome("text")).toEqual(DEFAULT_HOME);
     expect(resolveHome({ introMd: 1 })).toEqual(DEFAULT_HOME);
     expect(resolveHome({ introMd: "あ".repeat(HOME_INTRO_MAX + 1) })).toEqual(DEFAULT_HOME);
+    expect(resolveHome({ introMd: "あ".repeat(HOME_INTRO_MAX) }).introMd).toHaveLength(HOME_INTRO_MAX);
   });
 
   it("keeps the intro as written, and treats whitespace only as empty", () => {
@@ -41,17 +42,30 @@ describe("validateHomeBlocks", () => {
   it("rejects blocks that go past the 12th column or the last row", () => {
     expect(validateHomeBlocks([block({ col: 7, colSpan: 7 })])).toMatch(/12 列/);
     expect(validateHomeBlocks([block({ row: 24, rowSpan: 2 })])).toMatch(/24 行/);
+    expect(validateHomeBlocks([block({ row: 24, rowSpan: 1 })])).toBeNull();
   });
 
   it("rejects overlapping blocks, but not blocks that only touch", () => {
     expect(validateHomeBlocks([block({ id: "a", colSpan: 6 }), block({ id: "b", col: 6, colSpan: 3 })])).toMatch(/重なって/);
     expect(validateHomeBlocks([block({ id: "a", colSpan: 6 }), block({ id: "b", col: 7, colSpan: 3 })])).toBeNull();
+    // 並びを逆に渡しても同じ
+    expect(validateHomeBlocks([block({ id: "b", col: 7, colSpan: 3 }), block({ id: "a", colSpan: 6 })])).toBeNull();
   });
 
   it("allows at most one intro block and the block count limit", () => {
     expect(validateHomeBlocks([block({ id: "a", kind: "intro", row: 1 }), block({ id: "b", kind: "intro", row: 2 })])).toMatch(/1 つ/);
     const many = Array.from({ length: HOME_BLOCKS_MAX + 1 }, (_, i) => block({ id: `b${i}`, row: i + 1 }));
     expect(validateHomeBlocks(many)).toMatch(/個まで/);
+  });
+
+  it("accepts one intro block, but not with a limit", () => {
+    expect(validateHomeBlocks([block({ kind: "intro" })])).toBeNull();
+    expect(validateHomeBlocks([block({ kind: "intro", limit: 5 })])).toMatch(/件数/);
+    expect(validateHomeBlocks([block({ kind: "latest", limit: 5 })])).toBeNull();
+  });
+
+  it("rejects two blocks with the same id", () => {
+    expect(validateHomeBlocks([block({ id: "a", row: 1 }), block({ id: "a", row: 2 })])).toMatch(/id/);
   });
 
   it("accepts exactly the maximum number of blocks", () => {

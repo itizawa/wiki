@@ -13,6 +13,14 @@ describe("images", () => {
     expect(sniffImageType(new Uint8Array())).toBeNull();
   });
 
+  it("needs the whole signature", () => {
+    const of = (s: string) => sniffImageType(new TextEncoder().encode(s));
+    expect(of("GIF87a...")).toBe("image/gif");
+    for (const bad of ["GIF88a...", "GIF89b...", "XXXX9a...", "RIFF\0\0\0\0WAVEfmt ", "XXXX\0\0\0\0WEBPVP8 "]) expect(of(bad), bad).toBeNull();
+    expect(sniffImageType(bytes(0x89, 0x50, 0x4e, 0x47))).toBeNull();
+    expect(sniffImageType(bytes(0xff, 0xd8))).toBeNull();
+  });
+
   it("makes random names that the image path accepts", () => {
     const name = newImageName("image/jpeg");
     expect(name).toMatch(/^[0-9a-z]{24}\.jpg$/);
@@ -32,6 +40,9 @@ describe("images", () => {
     // 大きさの無い名前（前からある画像）と、置き場所の外のパス
     expect(imageSizeFromPath(`/images/${newImageName("image/png")}`)).toBeNull();
     expect(imageSizeFromPath("https://example.com/a-10x10.png")).toBeNull();
+    // 0 は大きさとして使わない
+    expect(imageSizeFromPath(`/images/${newImageName("image/webp", { width: 0, height: 900 })}`)).toBeNull();
+    expect(imageSizeFromPath(`/images/${newImageName("image/webp", { width: 1600, height: 0 })}`)).toBeNull();
   });
 
   it("reads the size from the header", () => {
@@ -52,9 +63,19 @@ describe("images", () => {
     // 向きの情報（Exif）があると、縦横が入れ替わることがある
     expect(readImageSize(extended(0x08))).toBeNull();
 
+    // 上限（名前に入れられる5桁）ちょうどまで
+    const pngOf = (width: number, height: number) => of(24, (v) => (v.setUint32(16, width), v.setUint32(20, height)), [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    expect(readImageSize(pngOf(99_999, 99_999))).toEqual({ width: 99_999, height: 99_999 });
+    for (const [w, h] of [[100_000, 1], [1, 100_000], [0, 1], [1, 0]] as const) expect(readImageSize(pngOf(w, h)), `${w}x${h}`).toBeNull();
+
     const sof = [0xff, 0xc2, 0, 17, 8, 0x02, 0x58, 0x03, 0x20];
     expect(readImageSize(bytes(0xff, 0xd8, 0xff, 0xe0, 0, 4, 1, 1, ...sof))).toEqual({ width: 800, height: 600 });
     expect(readImageSize(bytes(0xff, 0xd8, 0xff, 0xe1, 0, 8, 0x45, 0x78, 0x69, 0x66, 0, 0, ...sof))).toBeNull();
+    // Exif ではない APP1（XMP など）、区切りの前の詰め物、SOF と番号の近い DHT は、読み飛ばす
+    expect(readImageSize(bytes(0xff, 0xd8, 0xff, 0xe1, 0, 8, 0x68, 0x74, 0x74, 0x70, 0, 0, ...sof))).toEqual({ width: 800, height: 600 });
+    expect(readImageSize(bytes(0xff, 0xd8, 0xff, 0xff, 0xff, ...sof))).toEqual({ width: 800, height: 600 });
+    expect(readImageSize(bytes(0xff, 0xd8, 0xff, 0xc4, 0, 9, 1, 1, 1, 1, 1, 1, 1, ...sof))).toEqual({ width: 800, height: 600 });
+    for (const marker of [0xc0, 0xcf]) expect(readImageSize(bytes(0xff, 0xd8, 0xff, marker, 0, 17, 8, 0x02, 0x58, 0x03, 0x20))).toEqual({ width: 800, height: 600 });
   });
 
   it("gives up on truncated files and zero sizes", () => {

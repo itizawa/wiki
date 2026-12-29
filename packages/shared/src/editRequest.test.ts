@@ -42,6 +42,8 @@ describe("bodyLines（行の数え方）", () => {
     expect(sliceLines(BASE, 9, 10)).toBeNull();
     expect(sliceLines(BASE, 0, 1)).toBeNull();
     expect(sliceLines(BASE, 3, 2)).toBeNull();
+    expect(sliceLines(BASE, 1.5, 3)).toBeNull();
+    expect(sliceLines(BASE, 1, 2.5)).toBeNull();
     expect(sliceLines("a\n", 2, 2)).toBe("");
   });
 });
@@ -150,6 +152,32 @@ describe("applyLineEdits（行の置き換え）", () => {
     expect(r.body).toBe(["# 見出し", "", "1段落目", "", "- ab", "- c", "", "最後"].join("\n"));
     expect(r.applied.map((a) => a.id)).toEqual(["first", "other"]);
     expect(r.skipped).toEqual([{ id: "second", reason: "overlap" }]);
+  });
+
+  it("1行だけの重なりも、行の順と違う順で渡しても、重なりとして見つける", () => {
+    const r = applyLineEdits(BASE, [edit("second", 6, 7, "- bc"), edit("first", 5, 6, "- ab")]);
+    expect(r.applied.map((a) => a.id)).toEqual(["second"]);
+    expect(r.skipped).toEqual([{ id: "first", reason: "overlap" }]);
+    // 隣り合うだけなら重ならない
+    expect(applyLineEdits(BASE, [edit("b", 7, 7, "- C"), edit("a", 5, 6, "- AB")]).skipped).toEqual([]);
+  });
+
+  it("かけなかった項目は、理由が違っても、渡した順に並ぶ", () => {
+    const r = applyLineEdits(BASE, [edit("ok", 5, 6, "- ab"), edit("overlap", 6, 6, "- B"), { ...edit("gone", 3, 3, "直した", false), originalText: "もう無い行" }]);
+    expect(r.skipped).toEqual([
+      { id: "overlap", reason: "overlap" },
+      { id: "gone", reason: "not_found" },
+    ]);
+  });
+
+  it("探し直した場所が本文の先頭でも末尾でも、見つかる", () => {
+    expect(locateLineEdit(`${BASE}\n足した行`, edit("x", 1, 1, "# 新", false))).toEqual({ ok: true, startLine: 1, endLine: 1 });
+    expect(locateLineEdit("最後の段落", edit("x", 9, 9, "最後", false))).toEqual({ ok: true, startLine: 1, endLine: 1 });
+  });
+
+  it("行の範囲と元の文面の行数が合わなければ、範囲をそのまま信じず、文面で探し直す", () => {
+    const e = { ...edit("x", 5, 7, "- まとめた"), originalText: "- a" };
+    expect(locateLineEdit(BASE, e)).toEqual({ ok: true, startLine: 5, endLine: 5 });
   });
 
   it("同じ行への提案が2つあれば、1つをかけたあと、残りは古くなる", () => {
