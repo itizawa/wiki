@@ -306,6 +306,13 @@ pnpm typecheck
 pnpm test
 ```
 
+公開サイト（`apps/site`）の `.astro` は、`tsc` に [`@astrojs/ts-content-mapper`](https://www.npmjs.com/package/@astrojs/ts-content-mapper)（`tsconfig.json` の `contentMappers`）を読ませて調べる。TypeScript 7 では `astro check` が動かないため。Astro での扱いはまだ実験的なので、`.astro` の型エラーがおかしいときは、まずこのパッケージの版を疑う。
+
+- `tsc` には `--runExternalCode` が要る（型を調べる間に `node_modules` のコードを動かすことを許す指定。付けないとエラーで止まる）
+- 先に `astro sync` を流す（`tsc` が読む `.astro/types.d.ts` を作る）
+- 使っていない変数や import の指摘（`astro check` のヒント。落ちはしなかった）は出ない
+- 構文エラーがあると、`tsc` はそれだけを出して止まる。直すと、残りの型エラーが出る
+
 `packages/shared` では、テストの抜けを [StrykerJS](https://stryker-mutator.io/)（ミューテーションテスト。コードを一時的に書き換えて、テストが落ちるかを見る）で探せる。写しの上で動くので、元のファイルは変わらない。CI では動かさない。
 
 ```sh
