@@ -10,7 +10,7 @@
     "build:sample": "export MANIFEST_PATH=fixtures/manifest.sample.json && pnpm build:pages && node scripts/verify-build.mjs && node scripts/layout.mjs && node scripts/verify-layout.mjs",
     "deploy": "wrangler deploy",
     "preview": "wrangler dev",
-    "typecheck": "astro check && tsc -p tsconfig.worker.json",
+    "typecheck": "astro sync && tsc --noEmit --runExternalCode && tsc -p tsconfig.worker.json",
     "test": "vitest run"
   },
   "dependencies": {
@@ -28,12 +28,12 @@
     "shiki": "^4.6.0"
   },
   "devDependencies": {
-    "@astrojs/check": "^0.9.12",
+    "@astrojs/ts-content-mapper": "^0.2.1",
     "@cloudflare/workers-types": "^5.20261115.1",
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",
     "pagefind": "^1.6.0",
-    "typescript": "6.0.3",
+    "typescript": "7.1.2",
     "vitest": "^5.1.0"
   }
 }

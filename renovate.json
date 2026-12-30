@@ -23,12 +23,6 @@
       "minimumReleaseAge": null
     },
     {
-      "description": "apps/site の TypeScript は 6 に留める。astro check（@astrojs/check）が TypeScript 7.0 に対応していないため",
-      "matchFileNames": ["apps/site/package.json"],
-      "matchPackageNames": ["typescript"],
-      "allowedVersions": "<7"
-    },
-    {
       "description": "動画の文字起こし（video.yml）の Python は 3.12 に留める。faster-whisper の依存が新しい Python 用の wheel をそろえておらず、この workflow は CI で試されないため。上げるときは workflow_dispatch で1本流して確かめる",
       "matchFileNames": [".github/workflows/video.yml"],
       "matchDepNames": ["python"],
