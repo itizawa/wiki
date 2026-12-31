@@ -1,42 +1,31 @@
-name: tmp flake check
+name: tmp mutation check
 on: pull_request
 permissions:
   contents: read
 jobs:
-  loop:
+  mutate:
     runs-on: ubuntu-latest
-    timeout-minutes: 12
-    strategy:
-      fail-fast: false
-      matrix:
-        side: [before, after]
-        load: [idle, busy]
-        n: [1, 2]
+    timeout-minutes: 8
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - if: matrix.side == 'before'
-        run: git checkout c694510fab0790752834e6903565177605b95d2f -- apps/api/src/test/external-responses.test.ts
       - run: |
           cd apps/api
-          if [ "${{ matrix.load }}" = busy ]; then for i in 1 2 3 4 5 6; do node -e 'for(;;);' & done; fi
-          total=0; bad=0; unhandled=0; failed=0
-          end=$((SECONDS + 240))
-          while [ $SECONDS -lt $end ] && [ $total -lt 150 ]; do
-            total=$((total+1))
-            if ! NO_COLOR=1 pnpm exec vitest run src/test/external-responses.test.ts > out.txt 2>&1; then
-              bad=$((bad+1))
-              grep -q "Unhandled Rejection" out.txt && unhandled=$((unhandled+1))
-              grep -qE "Tests .*failed" out.txt && failed=$((failed+1))
-            fi
-          done
-          grep -E "Tests " out.txt
-          echo "RESULT side=${{ matrix.side }} load=${{ matrix.load }} runs=$total red=$bad unhandled=$unhandled testfailed=$failed"
-          pkill -f 'for\(;;\)' || true
+          try() { # 名前 ファイル 行 元 後
+            sed -i "$3s/$4/$5/" "$2"; git diff --quiet && { echo "RESULT $1 NOT-MUTATED"; return; }
+            NO_COLOR=1 pnpm exec vitest run src/test/external-responses.test.ts > out.txt 2>&1 && r=green || r=red
+            echo "RESULT $1 $r unhandled=$(grep -c 'Unhandled Rejection' out.txt) | $(grep -E '^ +Tests ' out.txt | xargs) | $(grep -E '^ FAIL ' out.txt | sort -u | tr '\n' ';')"
+            git checkout -q -- src
+          }
+          try google src/analytics/google.ts 182 unknown auth
+          try googleData src/googleData/client.ts 144 unknown unavailable
+          try x-last src/sns/x-client.ts 150 unavailable forbidden
+          try bluesky-first src/sns/bluesky-client.ts 287 unavailable forbidden
+          try bluesky-middle src/sns/bluesky-client.ts 218 unavailable forbidden
+          try bluesky-last src/sns/bluesky-client.ts 333 unavailable forbidden
+          try bluesky-no-throw src/sns/bluesky-client.ts 333 'throw new BlueskyApiError("unavailable", res.status)' 'return { uri: "at:\/\/x" }'
