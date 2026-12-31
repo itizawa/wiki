@@ -310,6 +310,7 @@ pnpm test
 `pnpm lint` は [oxlint](https://oxc.rs/docs/guide/usage/linter) で、型アサーション（`値 as 型`）を止める（`.oxlintrc.json`）。`as` は「この型だ」と言い張るだけなので、間違っていても型チェックが通ってしまうため。`as const` は使ってよい。テストのコードは対象にしない。
 
 - 止まったら、変数や関数に型を付ける（`const x: T = …`）、`satisfies` を使う、`instanceof` や型ガードで確かめる、外から来た値（API の返事や `JSON.parse`）は zod で確かめる、のどれかに直す
+- 外から来た値は `unknown` で受ける。項目が1つか2つなら `@wiki/shared` の `isRecord` と `typeof` で、入れ子や項目が多いものは zod の形で確かめ、違ったときに失敗にするか既定に戻すかを、その場で決める。依存を持たない `apps/worker` と `apps/video` は、zod の代わりにそれぞれの `src/json.ts` の型ガードを使う
 - 決まりを入れる前からある所は `oxlint-suppressions.json` に、ファイルごとの数で控えてある。数が増えると止まる。直して数が減ったときも止まるので、`pnpm lint --prune-suppressions` で控えを減らして一緒にコミットする
 - 控えは数だけなので、同じファイルで1つ直して1つ足すと気づけない
 - どうしても要る所は、理由を書いて `// oxlint-disable-next-line typescript/consistent-type-assertions -- 理由` を付ける。控えの数は増やさない
