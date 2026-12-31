@@ -1,0 +1,652 @@
+{
+  "apps/admin/src/components/DataList.tsx": {
+    "typescript/consistent-type-assertions": {
+      "count": 3
+    }
+  },
+  "apps/admin/src/components/HomeGridEditor.tsx": {
+    "typescript/consistent-type-assertions": {
+      "count": 6
+    }
+  },
+  "apps/admin/src/components/ImageUploader.tsx": {
+    "typescript/consistent-type-assertions": {
+      "count": 1
+    }
+  },
+  "apps/admin/src/components/ListToolbar.tsx": {
+    "typescript/consistent-type-assertions": {
+      "count": 1
+    }
+  },
+  "apps/admin/src/components/NotificationBell.tsx": {
+    "typescript/consistent-type-assertions": {
+      "count": 2
+    }
+  },
+  "apps/admin/src/components/PublishPanel.tsx": {
+    "typescript/consistent-type-assertions": {
+      "count": 2
+    }
+  },
+  "apps/admin/src/components/ReviewBody.tsx": {
+    "typescript/consistent-type-assertions": {
+      "count": 1
+    }
+  },
+  "apps/admin/src/components/ShortcutGuide.tsx": {
+    "typescript/consistent-type-assertions": {
+      "count": 1
+    }
+  },
+  "apps/admin/src/components/Sidebar.tsx": {
+    "typescript/consistent-type-assertions": {
+      "count": 3
+    }
+  },
+  "apps/admin/src/components/VersionHistory.tsx": {
+    "typescript/consistent-type-assertions": {
+      "count": 1
+    }
+  },
+  "apps/admin/src/components/compose/ItemComposer.tsx": {
+    "typescript/consistent-type-assertions": {
+      "count": 1
+    }
+  },
+  "apps/admin/src/components/ui.tsx": {
+    "typescript/consistent-type-assertions": {
+      "count": 1
+    }
+  },
+  "apps/admin/src/editor/CalloutMenu.tsx": {
+    "typescript/consistent-type-assertions": {
+      "count": 2
+    }
+  },
+  "apps/admin/src/editor/ChildrenListView.tsx": {
+    "typescript/consistent-type-assertions": {
+      "count": 2
+    }
+  },
+  "apps/admin/src/editor/CodeBlockMenu.tsx": {
+    "typescript/consistent-type-assertions": {
+      "count": 1
+    }
+  },
+  "apps/admin/src/editor/ImageMenu.tsx": {
+    "typescript/consistent-type-assertions": {
+      "count": 1
+    }
+  },
+  "apps/admin/src/editor/LinkHoverPreview.tsx": {
+    "typescript/consistent-type-assertions": {
+      "count": 3
+    }
+  },
+  "apps/admin/src/editor/MarkdownEditor.tsx": {
+    "typescript/consistent-type-assertions": {
+      "count": 2
+    }
+  },
+  "apps/admin/src/editor/Outline.tsx": {
+    "typescript/consistent-type-assertions": {
+      "count": 3
+    }
+  },
+  "apps/admin/src/editor/PageAudioView.tsx": {
+    "typescript/consistent-type-assertions": {
+      "count": 1
+    }
+  },
+  "apps/admin/src/editor/SlashMenu.tsx": {
+    "typescript/consistent-type-assertions": {
+      "count": 1
+    }
+  },
+  "apps/admin/src/editor/blockMove.ts": {
+    "typescript/consistent-type-assertions": {
+      "count": 3
+    }
+  },
+  "apps/admin/src/editor/callout.ts": {
+    "typescript/consistent-type-assertions": {
+      "count": 2
+    }
+  },
+  "apps/admin/src/editor/childrenList.ts": {
+    "typescript/consistent-type-assertions": {
+      "count": 4
+    }
+  },
+  "apps/admin/src/editor/findPlugin.ts": {
+    "typescript/consistent-type-assertions": {
+      "count": 1
+    }
+  },
+  "apps/admin/src/editor/googleMap.ts": {
+    "typescript/consistent-type-assertions": {
+      "count": 1
+    }
+  },
+  "apps/admin/src/editor/highlight.ts": {
+    "typescript/consistent-type-assertions": {
+      "count": 1
+    }
+  },
+  "apps/admin/src/editor/imageUpload.ts": {
+    "typescript/consistent-type-assertions": {
+      "count": 3
+    }
+  },
+  "apps/admin/src/editor/linkCard.ts": {
+    "typescript/consistent-type-assertions": {
+      "count": 1
+    }
+  },
+  "apps/admin/src/editor/pageAudio.ts": {
+    "typescript/consistent-type-assertions": {
+      "count": 1
+    }
+  },
+  "apps/admin/src/editor/pageMentions.ts": {
+    "typescript/consistent-type-assertions": {
+      "count": 2
+    }
+  },
+  "apps/admin/src/editor/tile.ts": {
+    "typescript/consistent-type-assertions": {
+      "count": 7
+    }
+  },
+  "apps/admin/src/editor/youtube.ts": {
+    "typescript/consistent-type-assertions": {
+      "count": 1
+    }
+  },
+  "apps/admin/src/lib/adminTheme.ts": {
+    "typescript/consistent-type-assertions": {
+      "count": 2
+    }
+  },
+  "apps/admin/src/lib/api.ts": {
+    "typescript/consistent-type-assertions": {
+      "count": 15
+    }
+  },
+  "apps/admin/src/lib/blockEdit.ts": {
+    "typescript/consistent-type-assertions": {
+      "count": 1
+    }
+  },
+  "apps/admin/src/lib/blockLines.ts": {
+    "typescript/consistent-type-assertions": {
+      "count": 2
+    }
+  },
+  "apps/admin/src/lib/highlightColors.ts": {
+    "typescript/consistent-type-assertions": {
+      "count": 1
+    }
+  },
+  "apps/admin/src/lib/pageAudio.ts": {
+    "typescript/consistent-type-assertions": {
+      "count": 3
+    }
+  },
+  "apps/admin/src/lib/selectStore.ts": {
+    "typescript/consistent-type-assertions": {
+      "count": 1
+    }
+  },
+  "apps/admin/src/lib/storage.ts": {
+    "typescript/consistent-type-assertions": {
+      "count": 1
+    }
+  },
+  "apps/admin/src/lib/wikiExport.ts": {
+    "typescript/consistent-type-assertions": {
+      "count": 1
+    }
+  },
+  "apps/admin/src/routes/AppearancePage.tsx": {
+    "typescript/consistent-type-assertions": {
+      "count": 1
+    }
+  },
+  "apps/admin/src/routes/AuditLogPage.tsx": {
+    "typescript/consistent-type-assertions": {
+      "count": 2
+    }
+  },
+  "apps/admin/src/routes/EditRequestListPage.tsx": {
+    "typescript/consistent-type-assertions": {
+      "count": 1
+    }
+  },
+  "apps/admin/src/routes/EditRequestsPage.tsx": {
+    "typescript/consistent-type-assertions": {
+      "count": 1
+    }
+  },
+  "apps/admin/src/routes/EditorPage.tsx": {
+    "typescript/consistent-type-assertions": {
+      "count": 1
+    }
+  },
+  "apps/admin/src/routes/Layout.tsx": {
+    "typescript/consistent-type-assertions": {
+      "count": 1
+    }
+  },
+  "apps/admin/src/routes/MembersPage.tsx": {
+    "typescript/consistent-type-assertions": {
+      "count": 2
+    }
+  },
+  "apps/admin/src/routes/PagesPage.tsx": {
+    "typescript/consistent-type-assertions": {
+      "count": 2
+    }
+  },
+  "apps/admin/src/routes/TasksPage.tsx": {
+    "typescript/consistent-type-assertions": {
+      "count": 1
+    }
+  },
+  "apps/admin/src/routes/TrashPage.tsx": {
+    "typescript/consistent-type-assertions": {
+      "count": 1
+    }
+  },
+  "apps/admin/src/routes/WikiLayout.tsx": {
+    "typescript/consistent-type-assertions": {
+      "count": 2
+    }
+  },
+  "apps/admin/src/routes/WorkflowBlocksSection.tsx": {
+    "typescript/consistent-type-assertions": {
+      "count": 2
+    }
+  },
+  "apps/admin/src/routes/WorkflowRunsSection.tsx": {
+    "typescript/consistent-type-assertions": {
+      "count": 1
+    }
+  },
+  "apps/admin/src/routes/lazyScreen.tsx": {
+    "typescript/consistent-type-assertions": {
+      "count": 1
+    }
+  },
+  "apps/api/src/analytics/google.ts": {
+    "typescript/consistent-type-assertions": {
+      "count": 6
+    }
+  },
+  "apps/api/src/analytics/service.ts": {
+    "typescript/consistent-type-assertions": {
+      "count": 3
+    }
+  },
+  "apps/api/src/audio/routes.ts": {
+    "typescript/consistent-type-assertions": {
+      "count": 1
+    }
+  },
+  "apps/api/src/audio/service.ts": {
+    "typescript/consistent-type-assertions": {
+      "count": 2
+    }
+  },
+  "apps/api/src/audio/transcribe.ts": {
+    "typescript/consistent-type-assertions": {
+      "count": 1
+    }
+  },
+  "apps/api/src/audit/service.ts": {
+    "typescript/consistent-type-assertions": {
+      "count": 3
+    }
+  },
+  "apps/api/src/auth/google.ts": {
+    "typescript/consistent-type-assertions": {
+      "count": 1
+    }
+  },
+  "apps/api/src/auth/session.ts": {
+    "typescript/consistent-type-assertions": {
+      "count": 8
+    }
+  },
+  "apps/api/src/config.ts": {
+    "typescript/consistent-type-assertions": {
+      "count": 1
+    }
+  },
+  "apps/api/src/costs/neon.ts": {
+    "typescript/consistent-type-assertions": {
+      "count": 2
+    }
+  },
+  "apps/api/src/costs/service.ts": {
+    "typescript/consistent-type-assertions": {
+      "count": 3
+    }
+  },
+  "apps/api/src/cron/marks.ts": {
+    "typescript/consistent-type-assertions": {
+      "count": 2
+    }
+  },
+  "apps/api/src/db/client.ts": {
+    "typescript/consistent-type-assertions": {
+      "count": 3
+    }
+  },
+  "apps/api/src/db/migrate.ts": {
+    "typescript/consistent-type-assertions": {
+      "count": 1
+    }
+  },
+  "apps/api/src/db/postgres.ts": {
+    "typescript/consistent-type-assertions": {
+      "count": 2
+    }
+  },
+  "apps/api/src/editRequests/service.ts": {
+    "typescript/consistent-type-assertions": {
+      "count": 1
+    }
+  },
+  "apps/api/src/googleData/client.ts": {
+    "typescript/consistent-type-assertions": {
+      "count": 9
+    }
+  },
+  "apps/api/src/googleData/service.ts": {
+    "typescript/consistent-type-assertions": {
+      "count": 6
+    }
+  },
+  "apps/api/src/images/dir.ts": {
+    "typescript/consistent-type-assertions": {
+      "count": 1
+    }
+  },
+  "apps/api/src/images/routes.ts": {
+    "typescript/consistent-type-assertions": {
+      "count": 1
+    }
+  },
+  "apps/api/src/mcp/tools.ts": {
+    "typescript/consistent-type-assertions": {
+      "count": 3
+    }
+  },
+  "apps/api/src/notifications/service.ts": {
+    "typescript/consistent-type-assertions": {
+      "count": 1
+    }
+  },
+  "apps/api/src/oauth/routes.ts": {
+    "typescript/consistent-type-assertions": {
+      "count": 2
+    }
+  },
+  "apps/api/src/oauth/service.ts": {
+    "typescript/consistent-type-assertions": {
+      "count": 5
+    }
+  },
+  "apps/api/src/publishing/manifest.ts": {
+    "typescript/consistent-type-assertions": {
+      "count": 1
+    }
+  },
+  "apps/api/src/routes/analytics.ts": {
+    "typescript/consistent-type-assertions": {
+      "count": 1
+    }
+  },
+  "apps/api/src/routes/pages.ts": {
+    "typescript/consistent-type-assertions": {
+      "count": 1
+    }
+  },
+  "apps/api/src/routes/publishing.ts": {
+    "typescript/consistent-type-assertions": {
+      "count": 1
+    }
+  },
+  "apps/api/src/routes/sns.ts": {
+    "typescript/consistent-type-assertions": {
+      "count": 1
+    }
+  },
+  "apps/api/src/sns/bluesky-client.ts": {
+    "typescript/consistent-type-assertions": {
+      "count": 7
+    }
+  },
+  "apps/api/src/sns/service.ts": {
+    "typescript/consistent-type-assertions": {
+      "count": 1
+    }
+  },
+  "apps/api/src/sns/x-client.ts": {
+    "typescript/consistent-type-assertions": {
+      "count": 4
+    }
+  },
+  "apps/api/src/tags/service.ts": {
+    "typescript/consistent-type-assertions": {
+      "count": 2
+    }
+  },
+  "apps/api/src/tasks/service.ts": {
+    "typescript/consistent-type-assertions": {
+      "count": 3
+    }
+  },
+  "apps/api/src/users/service.ts": {
+    "typescript/consistent-type-assertions": {
+      "count": 2
+    }
+  },
+  "apps/api/src/worker.ts": {
+    "typescript/consistent-type-assertions": {
+      "count": 2
+    }
+  },
+  "apps/api/src/workflows/blocks.ts": {
+    "typescript/consistent-type-assertions": {
+      "count": 9
+    }
+  },
+  "apps/api/src/workflows/history.ts": {
+    "typescript/consistent-type-assertions": {
+      "count": 5
+    }
+  },
+  "apps/api/src/workflows/routine.ts": {
+    "typescript/consistent-type-assertions": {
+      "count": 1
+    }
+  },
+  "apps/api/src/workflows/run.ts": {
+    "typescript/consistent-type-assertions": {
+      "count": 1
+    }
+  },
+  "apps/site/src/components/NavDrawer.astro": {
+    "typescript/consistent-type-assertions": {
+      "count": 1
+    }
+  },
+  "apps/site/src/components/Search.tsx": {
+    "typescript/consistent-type-assertions": {
+      "count": 1
+    }
+  },
+  "apps/site/src/components/TreeNav.tsx": {
+    "typescript/consistent-type-assertions": {
+      "count": 1
+    }
+  },
+  "apps/site/src/layouts/Base.astro": {
+    "typescript/consistent-type-assertions": {
+      "count": 2
+    }
+  },
+  "apps/site/src/lib/backlinks.ts": {
+    "typescript/consistent-type-assertions": {
+      "count": 1
+    }
+  },
+  "apps/site/src/lib/manifest.ts": {
+    "typescript/consistent-type-assertions": {
+      "count": 1
+    }
+  },
+  "apps/site/src/lib/markdown.ts": {
+    "typescript/consistent-type-assertions": {
+      "count": 4
+    }
+  },
+  "apps/site/src/lib/rating.ts": {
+    "typescript/consistent-type-assertions": {
+      "count": 3
+    }
+  },
+  "apps/site/src/lib/tree.ts": {
+    "typescript/consistent-type-assertions": {
+      "count": 2
+    }
+  },
+  "apps/site/src/lib/zodJitless.ts": {
+    "typescript/consistent-type-assertions": {
+      "count": 1
+    }
+  },
+  "apps/site/src/pages/[wiki]/p/[page].astro": {
+    "typescript/consistent-type-assertions": {
+      "count": 1
+    }
+  },
+  "apps/site/src/pages/[wiki]/tags/[tag].astro": {
+    "typescript/consistent-type-assertions": {
+      "count": 1
+    }
+  },
+  "apps/site/src/pages/[wiki]/u/[key]/index.astro": {
+    "typescript/consistent-type-assertions": {
+      "count": 1
+    }
+  },
+  "apps/site/worker/index.ts": {
+    "typescript/consistent-type-assertions": {
+      "count": 2
+    }
+  },
+  "apps/video/src/build.ts": {
+    "typescript/consistent-type-assertions": {
+      "count": 4
+    }
+  },
+  "apps/video/src/cli.ts": {
+    "typescript/consistent-type-assertions": {
+      "count": 1
+    }
+  },
+  "apps/video/src/job.ts": {
+    "typescript/consistent-type-assertions": {
+      "count": 3
+    }
+  },
+  "apps/video/src/posted.ts": {
+    "typescript/consistent-type-assertions": {
+      "count": 2
+    }
+  },
+  "apps/video/src/routine.ts": {
+    "typescript/consistent-type-assertions": {
+      "count": 1
+    }
+  },
+  "apps/video/src/youtube.ts": {
+    "typescript/consistent-type-assertions": {
+      "count": 2
+    }
+  },
+  "apps/worker/src/costs.ts": {
+    "typescript/consistent-type-assertions": {
+      "count": 1
+    }
+  },
+  "apps/worker/src/prune.ts": {
+    "typescript/consistent-type-assertions": {
+      "count": 1
+    }
+  },
+  "apps/worker/src/tick.ts": {
+    "typescript/consistent-type-assertions": {
+      "count": 5
+    }
+  },
+  "packages/shared/src/analytics.ts": {
+    "typescript/consistent-type-assertions": {
+      "count": 1
+    }
+  },
+  "packages/shared/src/audio.ts": {
+    "typescript/consistent-type-assertions": {
+      "count": 1
+    }
+  },
+  "packages/shared/src/audit.ts": {
+    "typescript/consistent-type-assertions": {
+      "count": 2
+    }
+  },
+  "packages/shared/src/callout.ts": {
+    "typescript/consistent-type-assertions": {
+      "count": 2
+    }
+  },
+  "packages/shared/src/children.ts": {
+    "typescript/consistent-type-assertions": {
+      "count": 2
+    }
+  },
+  "packages/shared/src/editRequest.ts": {
+    "typescript/consistent-type-assertions": {
+      "count": 2
+    }
+  },
+  "packages/shared/src/googleData.ts": {
+    "typescript/consistent-type-assertions": {
+      "count": 1
+    }
+  },
+  "packages/shared/src/home.ts": {
+    "typescript/consistent-type-assertions": {
+      "count": 1
+    }
+  },
+  "packages/shared/src/images.ts": {
+    "typescript/consistent-type-assertions": {
+      "count": 1
+    }
+  },
+  "packages/shared/src/theme.ts": {
+    "typescript/consistent-type-assertions": {
+      "count": 5
+    }
+  },
+  "packages/shared/src/workflow.ts": {
+    "typescript/consistent-type-assertions": {
+      "count": 2
+    }
+  }
+}

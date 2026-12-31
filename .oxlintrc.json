@@ -1,0 +1,17 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["typescript"],
+  // 決まりは1つだけ。おすすめの決まり（correctness）もまとめて有効にはしない
+  "categories": { "correctness": "off" },
+  "rules": {
+    // 型アサーション（値 as 型）を書かない。as const は止まらない
+    "typescript/consistent-type-assertions": ["error", { "assertionStyle": "never" }]
+  },
+  "overrides": [
+    {
+      // テストは、わざと足りない値や違う型の値を渡すことが多いので対象にしない
+      "files": ["**/*.test.ts", "**/*.test.tsx", "**/test/**"],
+      "rules": { "typescript/consistent-type-assertions": "off" }
+    }
+  ]
+}

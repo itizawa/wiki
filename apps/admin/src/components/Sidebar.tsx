@@ -1071,7 +1071,7 @@ function useTreeItemProps(ctx: TreeContext, node: TreeNode) {
   const tabStop = useSelect(ctx.store, (s) => s.tabStopId === node.nodeId);
   const label = useSelect(ctx.store, (s) => {
     const page = s.pages[node.pageId];
-    return page ? treeItemLabel(page.title, (page.visibility ?? "private") as Visibility) : node.pageId;
+    return page ? treeItemLabel(page.title, page.visibility ?? "private") : node.pageId;
   });
   return { "data-node-id": node.nodeId, tabIndex: tabStop ? 0 : -1, "aria-label": label, sx: treeItemSx };
 }
@@ -1238,7 +1238,7 @@ const TreeRowBar = memo(function TreeRowBar({ node, depth, ctx }: { node: TreeNo
     if (isActive && !ctx.virtual && barEl.current) scrollIntoViewNearest(barEl.current);
   }, [isActive, ctx.virtual]);
   const title = page?.title ?? node.pageId;
-  const visibility = (page?.visibility ?? "private") as Visibility;
+  const visibility: Visibility = page?.visibility ?? "private";
 
   // 行のアイコンは、絵文字を設定したページだけタイトルの左に出す（どのページにも同じ印を付けても見分ける手がかりにならず、タイトルの幅を狭めるだけのため）
   // 行の高さいっぱいを押せるようにする（文字の高さだけだと、行の上下の余白を押しても開かない）

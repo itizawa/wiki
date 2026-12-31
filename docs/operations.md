@@ -302,9 +302,17 @@ MCP は `http://localhost:5173/mcp` でつなげる（管理画面の開発サ�
 テスト・型チェック（DBはPGliteで動くのでPostgreSQL不要。PGlite を自分で立てるときは、`new PGlite({ extensions: { pg_trgm } })` のように pg_trgm を読み込む。`apps/api/src/test/harness.ts` の `pgliteExtensions`）：
 
 ```sh
+pnpm lint
 pnpm typecheck
 pnpm test
 ```
+
+`pnpm lint` は [oxlint](https://oxc.rs/docs/guide/usage/linter) で、型アサーション（`値 as 型`）を止める（`.oxlintrc.json`）。`as` は「この型だ」と言い張るだけなので、間違っていても型チェックが通ってしまうため。`as const` は使ってよい。テストのコードは対象にしない。
+
+- 止まったら、変数や関数に型を付ける（`const x: T = …`）、`satisfies` を使う、`instanceof` や型ガードで確かめる、外から来た値（API の返事や `JSON.parse`）は zod で確かめる、のどれかに直す
+- 決まりを入れる前からある所は `oxlint-suppressions.json` に、ファイルごとの数で控えてある。数が増えると止まる。直して数が減ったときも止まるので、`pnpm lint --prune-suppressions` で控えを減らして一緒にコミットする
+- 控えは数だけなので、同じファイルで1つ直して1つ足すと気づけない
+- どうしても要る所は、理由を書いて `// oxlint-disable-next-line typescript/consistent-type-assertions -- 理由` を付ける。控えの数は増やさない
 
 公開サイト（`apps/site`）の `.astro` は、`tsc` に [`@astrojs/ts-content-mapper`](https://www.npmjs.com/package/@astrojs/ts-content-mapper)（`tsconfig.json` の `contentMappers`）を読ませて調べる。TypeScript 7 では `astro check` が動かないため。Astro での扱いはまだ実験的なので、`.astro` の型エラーがおかしいときは、まずこのパッケージの版を疑う。
 
@@ -335,7 +343,7 @@ CI（`ci.yml`）は、PR で次のジョブを並べて走らせる。どれも�
 | ジョブ | すること |
 |---|---|
 | `scope` | 変更したパッケージと、それに依存するパッケージを決める |
-| `check` | 依存の脆弱性、型チェック、API 以外のテスト、管理画面のビルド、公開サイトのビルド検査（`build:sample`） |
+| `check` | 依存の脆弱性、lint、型チェック、API 以外のテスト、管理画面のビルド、公開サイトのビルド検査（`build:sample`） |
 | `api-test (1/2)` `api-test (2/2)` | API のテストを、テストファイルで2つに分けて流す（`vitest run --shard`）。手元で片方だけ流すときは `pnpm --filter @wiki/api exec vitest run --shard=1/2` |
 | `e2e` | 下の「E2E テスト」 |
 
