@@ -4,6 +4,8 @@
  * Actions から呼ぶので、トークンは Actions のシークレットから環境変数で受け取る。
  */
 
+import { isRecord } from "./json.ts";
+
 export const ROUTINE_URL_PREFIX = "https://api.anthropic.com/v1/claude_code/routines/";
 
 export class RoutineError extends Error {}
@@ -32,6 +34,6 @@ export async function fireRoutine(
   });
   // 相手の本文は、メッセージに入れない
   if (res.status !== 200) throw new RoutineError(`Routine を呼べなかった（${res.status}）`);
-  const body = (await res.json()) as { claude_code_session_url?: unknown };
-  return { sessionUrl: typeof body.claude_code_session_url === "string" ? body.claude_code_session_url : "" };
+  const body: unknown = await res.json();
+  return { sessionUrl: isRecord(body) && typeof body.claude_code_session_url === "string" ? body.claude_code_session_url : "" };
 }

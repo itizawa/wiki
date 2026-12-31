@@ -15,7 +15,7 @@ import { EditRequestItemCard, requesterLabel, type ItemNotice } from "../compone
 import { HelpHeading } from "../components/HelpTip";
 import { ReviewBody, type ReviewSlot } from "../components/ReviewBody";
 import { LoadingRegion, Muted, RouterLink, Section, SkeletonLines } from "../components/ui";
-import { api, ApiError, errorMessage } from "../lib/api";
+import { api, ApiError, draftConflictEditors, errorMessage } from "../lib/api";
 import { invalidateEditRequests, editRequestKeys, groupEditRequestItems, itemCountLabel } from "../lib/editRequests";
 import { formatDateTime } from "../lib/format";
 import { invalidateAfterNewVersion } from "../lib/invalidateAfterNewVersion";
@@ -107,10 +107,9 @@ export function EditRequestsPage({ pageId }: { pageId: string }) {
     },
     onError: (err, d) => {
       if (d.kind === "acceptAll" || d.kind === "withdraw") return;
-      const details = err instanceof ApiError ? (err.details as { editors?: { id: string; name: string }[] } | undefined) : undefined;
       // 古くなった項目は、読み直した一覧が理由を出すので、ここでは重ねて出さない
       if (err instanceof ApiError && err.code === "edit_request_stale") setNotices(({ [d.itemId]: _, ...rest }) => rest);
-      else if (err instanceof ApiError && err.code === "draft_conflict") setNotices((n) => ({ ...n, [d.itemId]: { kind: "draft_conflict", editors: details?.editors ?? [] } }));
+      else if (err instanceof ApiError && err.code === "draft_conflict") setNotices((n) => ({ ...n, [d.itemId]: { kind: "draft_conflict", editors: draftConflictEditors(err) } }));
       else setNotices((n) => ({ ...n, [d.itemId]: { kind: "error", message: errorMessage(err) } }));
     },
     // 成功しても失敗しても、項目の状態と「古くなった」を読み直す。読み直しが終わるまで、次の操作は待たせる

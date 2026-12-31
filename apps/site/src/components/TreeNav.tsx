@@ -1,6 +1,6 @@
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { initiallyOpen, type NavData, type NavItem } from "../lib/nav";
+import { initiallyOpen, navTreeOf, type NavItem } from "../lib/nav";
 import s from "./TreeNav.module.css";
 
 /** ツリー全体の読み込みの状態。`src` を渡さないときは、はじめから全部を持っているので loaded */
@@ -36,8 +36,8 @@ export default function TreeNav({ items: initial, current, src, treeKey }: Props
     try {
       const res = await fetch(src);
       if (!res.ok) throw new Error(`${src}: ${res.status}`);
-      const all = ((await res.json()) as Partial<NavData>).trees?.[treeKey ?? ""];
-      if (!Array.isArray(all)) throw new Error(`${src}: no tree ${treeKey}`);
+      const all = navTreeOf(await res.json(), treeKey ?? "");
+      if (!all) throw new Error(`${src}: no tree ${treeKey}`);
       // nodeId が同じノードは同じ部品のまま残るので、開閉の状態は変わらない
       setItems(all);
       setLoad("loaded");

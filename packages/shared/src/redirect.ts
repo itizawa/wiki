@@ -1,3 +1,4 @@
+import { z } from "zod";
 import { parsePageSegment } from "./paths";
 
 export type PublicRoutes = {
@@ -6,6 +7,12 @@ export type PublicRoutes = {
   /** 公開後に削除された id */
   gone: string[];
 };
+
+/** ビルドが書き出した `page-routes.json` を、使う前に確かめる */
+export const publicRoutesSchema: z.ZodType<PublicRoutes> = z.object({
+  canonical: z.record(z.string(), z.string()),
+  gone: z.array(z.string()),
+});
 
 export type RouteResult = { status: 301; location: string } | { status: 410 } | null;
 

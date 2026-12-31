@@ -1,4 +1,4 @@
-import { VOICE_TEXT_MAX } from "@wiki/shared";
+import { isRecord, VOICE_TEXT_MAX } from "@wiki/shared";
 
 /** 録音を書き起こす関数。音声を受け取り、文字を返す。無ければ音声入力は使えない（503） */
 export type Transcriber = (audio: Uint8Array) => Promise<string>;
@@ -19,7 +19,7 @@ export function toBase64(bytes: Uint8Array): string {
 /** Workers AI の Whisper で書き起こす（鍵は要らない。音声は送るだけで、こちらには残さない） */
 export function whisperTranscriber(ai: AiBinding): Transcriber {
   return async (audio) => {
-    const out = (await ai.run(WHISPER_MODEL, { audio: toBase64(audio), language: "ja" })) as { text?: unknown } | null;
-    return typeof out?.text === "string" ? out.text.trim().slice(0, VOICE_TEXT_MAX) : "";
+    const out = await ai.run(WHISPER_MODEL, { audio: toBase64(audio), language: "ja" });
+    return isRecord(out) && typeof out.text === "string" ? out.text.trim().slice(0, VOICE_TEXT_MAX) : "";
   };
 }

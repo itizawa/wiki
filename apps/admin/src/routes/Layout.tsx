@@ -8,14 +8,14 @@ import Typography from "@mui/material/Typography";
 import useMediaQuery from "@mui/material/useMediaQuery";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createLink, Navigate, Outlet, useRouterState } from "@tanstack/react-router";
-import type { Me } from "@wiki/shared";
+import { isRecord, type Me } from "@wiki/shared";
 import { createContext, useContext, useEffect, type MouseEvent, type ReactNode } from "react";
 import { SIDEBAR_WIDTH } from "../components/Sidebar";
 import { clampSidebarWidth } from "../components/SidebarResizer";
 import { updatePromptInsetSx } from "../components/updatePromptStyle";
 import { LoadingRegion, Muted, PageBody, Section } from "../components/ui";
 import { api, ApiError, errorMessage } from "../lib/api";
-import { usePersistentState } from "../lib/storage";
+import { isBoolean, isNumber, usePersistentState } from "../lib/storage";
 import { lastWikiKey, pickWiki } from "../lib/wiki";
 
 /** ログイン中の人と、ログアウトの操作。ログインの確認が済んだ画面（Root の下）で使える。 */
@@ -54,7 +54,8 @@ function LoginGate() {
   if (me.error instanceof ApiError && me.error.status === 401) return <Login />;
   // ログインはできたが、どの wiki のメンバーでもない
   if (me.error instanceof ApiError && me.error.code === "invite_only") {
-    return <InviteOnly email={(me.error.details as { email?: string } | undefined)?.email ?? null} />;
+    const { details } = me.error;
+    return <InviteOnly email={isRecord(details) && typeof details.email === "string" ? details.email : null} />;
   }
   if (me.error) {
     return (
@@ -181,8 +182,8 @@ const NO_SIDEBAR = /^\/(wikis|owners|audit|connections|consent)(\/|$)/;
  * 形は WikiLayout の Shell に合わせる：左にサイドバーの列（幅と開閉は、覚えている値）、右に本文。狭い画面では、列の代わりに上の帯。
  */
 export function Loading() {
-  const [sidebarWidth] = usePersistentState("wiki.sidebar.width", SIDEBAR_WIDTH);
-  const [open] = usePersistentState("wiki.sidebar.open", true);
+  const [sidebarWidth] = usePersistentState("wiki.sidebar.width", SIDEBAR_WIDTH, isNumber);
+  const [open] = usePersistentState("wiki.sidebar.open", true, isBoolean);
   const wide = useMediaQuery((t) => t.breakpoints.up("md"));
   const sidebar = !NO_SIDEBAR.test(location.pathname);
   return (

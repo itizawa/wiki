@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { hasRatingEmbed, matchRating, rateInput, ratingBarWidths, ratingStart, summarizeRatings } from "./rating";
+import { hasRatingEmbed, matchRating, rateInput, ratingBarWidths, ratingStart, ratingSummarySchema, summarizeRatings } from "./rating";
 
 describe("summarizeRatings", () => {
   it("returns the total and the average rounded to one decimal", () => {
@@ -45,5 +45,15 @@ describe("@rating", () => {
     expect(hasRatingEmbed("~~~md\n@rating\n~~~\n\n@rating")).toBe(true);
     expect(hasRatingEmbed("````\n```\n@rating\n````")).toBe(false);
     expect(hasRatingEmbed("評価は @rating で")).toBe(false);
+  });
+});
+
+describe("ratingSummarySchema", () => {
+  it("accepts what summarizeRatings makes, and refuses other shapes", () => {
+    for (const summary of [summarizeRatings([1, 0, 0, 1, 1], 4), summarizeRatings([0, 0, 0, 0, 0])]) expect(ratingSummarySchema.parse(summary)).toEqual(summary);
+    const good = summarizeRatings([1, 0, 0, 1, 1]);
+    for (const broken of [null, {}, { ...good, counts: [1, 2, 3, 4] }, { ...good, counts: [1, 0, 0, 1, "1"] }, { ...good, total: -1 }, { ...good, average: undefined }, { ...good, mine: 6 }]) {
+      expect(ratingSummarySchema.safeParse(broken).success).toBe(false);
+    }
   });
 });

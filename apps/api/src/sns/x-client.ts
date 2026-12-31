@@ -1,3 +1,5 @@
+import { isRecord } from "@wiki/shared";
+import { jsonOrNull } from "../externalJson";
 import { SnsApiError, type SnsErrorKind } from "./provider";
 
 const AUTH_URL = "https://x.com/i/oauth2/authorize";
@@ -58,13 +60,16 @@ function kindOf(status: number, tokenEndpoint: boolean): XErrorKind {
 
 /** X の失敗の応答から、短い説明だけを取り出す（`detail`・`error_description`・`title` のどれか）。 */
 async function detailOf(res: Response): Promise<string | null> {
-  try {
-    const body = (await res.json()) as Record<string, unknown>;
-    const text = [body.detail, body.error_description, body.title].find((v) => typeof v === "string" && v !== "");
-    return typeof text === "string" ? text.slice(0, 300) : null;
-  } catch {
-    return null;
-  }
+  const body = await jsonOrNull(res);
+  if (!isRecord(body)) return null;
+  const text = [body.detail, body.error_description, body.title].find((v) => typeof v === "string" && v !== "");
+  return typeof text === "string" ? text.slice(0, 300) : null;
+}
+
+/** 成功の応答の `data`。無ければ空（呼ぶ側が、使う項目を確かめる） */
+async function dataOf(res: Response): Promise<Record<string, unknown>> {
+  const body: unknown = await res.json();
+  return isRecord(body) && isRecord(body.data) ? body.data : {};
 }
 
 export function createXClient(opts: { clientId: string; clientSecret: string; redirectUri: string; fetchImpl?: typeof fetch; now?: () => Date }): XClient {
@@ -96,8 +101,8 @@ export function createXClient(opts: { clientId: string; clientSecret: string; re
     );
 
   async function tokens(res: Response): Promise<XTokens> {
-    const body = (await res.json()) as { access_token?: unknown; refresh_token?: unknown; expires_in?: unknown; scope?: unknown };
-    if (typeof body.access_token !== "string" || body.access_token === "") throw new XApiError("unavailable", res.status);
+    const body = await jsonOrNull(res);
+    if (!isRecord(body) || typeof body.access_token !== "string" || body.access_token === "") throw new XApiError("unavailable", res.status);
     const expiresIn = typeof body.expires_in === "number" && body.expires_in > 0 ? body.expires_in : DEFAULT_EXPIRES_IN_SEC;
     return {
       accessToken: body.access_token,
@@ -131,8 +136,8 @@ export function createXClient(opts: { clientId: string; clientSecret: string; re
     },
     async me(accessToken) {
       const res = await send(`${API_URL}/users/me`, { headers: bearer(accessToken) });
-      const { data } = (await res.json()) as { data?: { id?: unknown; username?: unknown; name?: unknown } };
-      if (typeof data?.id !== "string" || typeof data.username !== "string") throw new XApiError("unavailable", res.status);
+      const data = await dataOf(res);
+      if (typeof data.id !== "string" || typeof data.username !== "string") throw new XApiError("unavailable", res.status);
       return { id: data.id, username: data.username, name: typeof data.name === "string" && data.name ? data.name : data.username };
     },
     async createPost(accessToken, text) {
@@ -141,8 +146,8 @@ export function createXClient(opts: { clientId: string; clientSecret: string; re
         headers: { ...bearer(accessToken), "content-type": "application/json" },
         body: JSON.stringify({ text }),
       });
-      const { data } = (await res.json()) as { data?: { id?: unknown } };
-      if (typeof data?.id !== "string") throw new XApiError("unavailable", res.status);
+      const data = await dataOf(res);
+      if (typeof data.id !== "string") throw new XApiError("unavailable", res.status);
       return { id: data.id };
     },
     async revoke(token) {

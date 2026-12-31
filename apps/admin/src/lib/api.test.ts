@@ -1,6 +1,6 @@
 import { IMAGE_LIMIT_LABEL, PAGE_TITLE_MAX } from "@wiki/shared";
 import { describe, expect, it } from "vitest";
-import { ApiError, errorMessage, invalidInputMessage } from "./api";
+import { ApiError, draftConflictEditors, errorMessage, invalidInputMessage } from "./api";
 
 const err = (code: string, message: string, details?: unknown) => errorMessage(new ApiError(400, code, message, details));
 
@@ -176,5 +176,26 @@ describe("errorMessage: descendants_wider", () => {
   it("件数があれば入れる。無い・0 なら入れない", () => {
     expect(err("descendants_wider", "m", { count: 3 })).toBe(mk(" 3 件"));
     for (const d of [undefined, {}, { count: 0 }]) expect(err("descendants_wider", "m", d)).toBe(mk(""));
+  });
+});
+
+describe("errorMessage: details が知らない形", () => {
+  const odd: unknown[] = [null, "x", 1, [], [null], { editors: "x", wikis: "x", parentTitle: 1, parentVisibility: "secret", count: "3" }, { editors: [null, 1, {}], wikis: [null, {}, { name: "a" }] }];
+
+  it("落ちずに、くわしい内容を省いた文言を返す", () => {
+    for (const details of odd) {
+      expect(err("draft_conflict", "m", details)).toMatch(/^ほかの人がこの箇所を編集中/);
+      expect(err("routine_in_use", "m", details)).not.toContain("使っている wiki");
+      expect(err("exceeds_parent", "m", details)).toMatch(/^親ページがより狭い公開範囲のため/);
+      expect(err("descendants_wider", "m", details)).toContain("ページがあります");
+      expect(err("invalid_input", "m", details)).toContain("各項目を確かめて");
+      expect(err("x_rejected", "m", details)).not.toContain("説明");
+    }
+  });
+
+  it("draftConflictEditors は、id と名前のそろった人だけを返す", () => {
+    const editorsOf = (details: unknown) => draftConflictEditors(new ApiError(409, "draft_conflict", "m", details));
+    expect(editorsOf({ editors: [{ id: "u1", name: "A" }, { id: "u2" }, null, { name: "C" }] })).toEqual([{ id: "u1", name: "A" }]);
+    for (const details of [undefined, null, {}, { editors: {} }]) expect(editorsOf(details)).toEqual([]);
   });
 });

@@ -1,4 +1,4 @@
-import { DEFAULT_THEME } from "@wiki/shared";
+import { DEFAULT_THEME, isRecord } from "@wiki/shared";
 import { useEffect, useSyncExternalStore } from "react";
 
 /**
@@ -8,11 +8,16 @@ import { useEffect, useSyncExternalStore } from "react";
 
 const STORAGE_KEY = "wiki.admin.themePresets";
 
+/** 覚えておいた値（JSON）を読む。文字列でない項目は捨てる */
+export function parseRemembered(raw: string | null): Record<string, string> {
+  const value: unknown = raw === null ? null : JSON.parse(raw);
+  return isRecord(value) ? Object.fromEntries(Object.entries(value).flatMap(([key, preset]) => (typeof preset === "string" ? [[key, preset]] : []))) : {};
+}
+
 /** wiki の key ごとに、最後に開いたときのテーマの key を覚えておく。次に開くとき、wiki の一覧が届く前から同じ配色で出し、色が切り替わるのを見せないため */
 function readRemembered(): Record<string, string> {
   try {
-    const raw = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "{}") as unknown;
-    return raw && typeof raw === "object" ? (raw as Record<string, string>) : {};
+    return parseRemembered(localStorage.getItem(STORAGE_KEY));
   } catch {
     return {};
   }

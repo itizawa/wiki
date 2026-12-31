@@ -225,6 +225,17 @@ describe("site worker", () => {
     expect(res.headers.get("location")).toBe("https://wiki.site.test/p/abcdefghij");
   });
 
+  it("answers the usual 404, not a 500, when page-routes.json is broken", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    for (const broken of ["<html>", "null", "{}", '{"canonical":{"abcdefghij":1},"gone":[]}']) {
+      const res = await wiki("/p/abcdefghij-old", env({ ...files, "/_wiki/wiki/page-routes.json": broken }));
+      expect(res.status).toBe(404);
+      expect(await res.text()).toBe("wiki の 404");
+    }
+    expect(log).toHaveBeenCalledTimes(4);
+    log.mockRestore();
+  });
+
   it("answers 410 for a page that was deleted after being published, per wiki", async () => {
     const res = await wiki("/p/zzzzzzzzzz");
     expect(res.status).toBe(410);
@@ -497,5 +508,20 @@ describe("reader ratings", () => {
     const del = await worker.fetch(new Request("https://wiki.site.test/api/ratings/abcdefghij", { method: "DELETE" }), e);
     expect(del.status).toBe(405);
     expect(seen).toEqual([]);
+  });
+
+  it("passes on a 200 of another shape, but does not keep it in the cache", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const put = vi.fn();
+    vi.stubGlobal("caches", { default: { match: async () => undefined, put } });
+    for (const body of ["{}", "null", "<html>", '{"counts":[1],"total":1,"average":1,"mine":null}']) {
+      const API = { fetch: async () => new Response(body, { status: 200 }) };
+      const res = await worker.fetch(new Request("https://wiki.site.test/api/ratings/abcdefghij"), { ...env(files).env, API }, { waitUntil: () => {} });
+      expect(res.status).toBe(200);
+      expect(await res.text()).toBe(body);
+    }
+    expect(put).not.toHaveBeenCalled();
+    expect(log).toHaveBeenCalledTimes(4);
+    log.mockRestore();
   });
 });

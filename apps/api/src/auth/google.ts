@@ -1,3 +1,4 @@
+import { isRecord } from "@wiki/shared";
 import { createRemoteJWKSet, jwtVerify } from "jose";
 
 const AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth";
@@ -41,8 +42,8 @@ export function createGoogleOidc(opts: { clientId: string; clientSecret: string;
         }),
       });
       if (!res.ok) throw new Error(`google token exchange failed: ${res.status}`);
-      const body = (await res.json()) as { id_token?: string };
-      if (!body.id_token) throw new Error("google token response has no id_token");
+      const body: unknown = await res.json();
+      if (!isRecord(body) || typeof body.id_token !== "string" || !body.id_token) throw new Error("google token response has no id_token");
       const { payload } = await jwtVerify(body.id_token, jwks, {
         issuer: ["https://accounts.google.com", "accounts.google.com"],
         audience: opts.clientId,

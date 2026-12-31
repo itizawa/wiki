@@ -78,3 +78,24 @@ describe("video.yml", () => {
     expect(new Set(used)).toEqual(new Set(["inputs.runId"]));
   });
 });
+
+describe("知らない形の入力", () => {
+  it("配列や null は、オブジェクトではないと断る", () => {
+    for (const odd of [null, undefined, [], "x", 1]) expect(() => parseJob(odd)).toThrow("入力がオブジェクトではない");
+  });
+  it("画像の URL の配列に文字列でないものが混ざっていたら断る", () => {
+    for (const odd of ["[1]", '["https://i.example/1.png",null]', "[[]]"]) expect(() => parseUrlList(odd)).toThrow("文字列の配列ではない");
+  });
+  it("イベントのファイルが JSON のオブジェクトでなければ、入力が無いものとして扱う", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "job-"));
+    try {
+      const file = join(dir, "event.json");
+      for (const odd of ["null", "[]", '"x"', "{}"]) {
+        await writeFile(file, odd, "utf8");
+        expect(await readInput({ GITHUB_EVENT_PATH: file })).toBeUndefined();
+      }
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+});

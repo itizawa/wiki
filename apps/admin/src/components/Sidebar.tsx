@@ -46,7 +46,7 @@ import { pageLink, screenLink, useWiki, type WikiScreen } from "../lib/wiki";
 import { useNavCount } from "../lib/navCounts";
 import { useCreatePage } from "../lib/createPage";
 import { moveStar, useStars } from "../lib/stars";
-import { usePersistentState } from "../lib/storage";
+import { isBoolean, isStrings, usePersistentState } from "../lib/storage";
 import { createSelectStore, useSelect, type SelectStore } from "../lib/selectStore";
 import { dropTargetOf, flattenVisible, resolveDrop, ROOT_END_DROP_ID, rowDropAt, rowDropId, treeKeyAction, type FlatRow } from "../lib/tree";
 import { openShortcutGuide } from "./ShortcutGuide";
@@ -592,7 +592,7 @@ function NavItem(props: { to: WikiScreen; exact?: boolean; icon: ReactNode; chil
  * `screens` は、まとまりの中の画面の、`/w/{wiki}/` のすぐ下の名前。そのどれかを開いたら、閉じていても自動で開き、いまいる画面が隠れないようにする。
  */
 function NavGroup({ id, label, screens, children }: { id: string; label: string; screens: readonly string[]; children: ReactNode }) {
-  const [open, setOpen] = usePersistentState(`sidebar.group.${id}`, false);
+  const [open, setOpen] = usePersistentState(`sidebar.group.${id}`, false, isBoolean);
   const screen = useRouterState({ select: (s) => s.location.pathname.split("/")[3] ?? "" });
   const containsCurrent = screens.includes(screen);
   useEffect(() => {
@@ -860,7 +860,7 @@ function DocumentTree(props: {
   const { tree, data, run } = props;
   const { pageId: activePageId } = useParams({ strict: false });
   // 既定は全展開。畳んだものだけを覚えておく（後から増えたページも開いた状態で出る）
-  const [collapsedIds, setCollapsedIds] = usePersistentState<string[]>("wiki.sidebar.collapsed", []);
+  const [collapsedIds, setCollapsedIds] = usePersistentState<string[]>("wiki.sidebar.collapsed", [], isStrings);
   const collapsed = useMemo(() => new Set(collapsedIds), [collapsedIds]);
   const [dragging, setDragging] = useState<string | null>(null);
   const childrenOf = useMemo(() => childrenByParent(tree.nodes), [tree.nodes]);

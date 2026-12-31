@@ -23,7 +23,7 @@ import { Muted, RouterLink, Section } from "../components/ui";
 import { errorMessage, setApiWiki } from "../lib/api";
 import { useMigrateLegacyStars, useStarsError } from "../lib/stars";
 import { hasOpenOverlay, PEEK_CLOSE_DELAY_MS, PEEK_OPEN_DELAY_MS, shouldHoldPeek } from "../lib/sidebarPeek";
-import { usePersistentState } from "../lib/storage";
+import { isBoolean, isNumber, usePersistentState } from "../lib/storage";
 import { useTabIcon } from "../lib/tabIcon";
 import { scrollingBackdropSx, useThemeBackdrop } from "../components/ThemeBackdrop";
 import { useAdminThemeFor, useAdminThemePreset } from "../lib/adminTheme";
@@ -210,10 +210,10 @@ function useSidebarPeek(enabled: boolean) {
 function Shell({ email, name, pictureUrl, onLogout }: { email: string; name: string | null; pictureUrl: string | null; onLogout: () => void }) {
   const { wiki } = useWiki();
   const backdrop = useThemeBackdrop(useAdminThemePreset());
-  const [sidebarWidth, setSidebarWidth] = usePersistentState("wiki.sidebar.width", SIDEBAR_WIDTH);
+  const [sidebarWidth, setSidebarWidth] = usePersistentState("wiki.sidebar.width", SIDEBAR_WIDTH, isNumber);
   const wide = useMediaQuery((t) => t.breakpoints.up("md"));
   const reducedMotion = useMediaQuery("(prefers-reduced-motion: reduce)");
-  const [open, setOpenState] = usePersistentState("wiki.sidebar.open", true);
+  const [open, setOpenState] = usePersistentState("wiki.sidebar.open", true, isBoolean);
   // 閉じているとき、左端にマウスを乗せると重ねて出す（指で操作する端末・狭い画面は今までどおり）
   const canHover = useMediaQuery("(hover: hover) and (pointer: fine)");
   const sidebarPeek = useSidebarPeek(wide && canHover && !open);

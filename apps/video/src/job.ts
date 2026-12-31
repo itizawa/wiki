@@ -1,6 +1,7 @@
 /** Actions の `workflow_dispatch` の入力（Routine「動画を作る」が渡す）を、検査して型にする。 */
 
 import { readFile } from "node:fs/promises";
+import { isRecord, isStrings } from "./json.ts";
 
 export type VideoJob = {
   /** Routine に渡された `runId`。同じ値の実行では、二重に投稿しない */
@@ -27,8 +28,8 @@ export class JobError extends Error {}
 export async function readInput(env: Record<string, string | undefined>): Promise<unknown> {
   if (env.JOB_JSON) return parseJson(env.JOB_JSON, "環境変数 JOB_JSON");
   if (!env.GITHUB_EVENT_PATH) throw new JobError("入力が無い（環境変数 JOB_JSON か GITHUB_EVENT_PATH）");
-  const event = parseJson(await readFile(env.GITHUB_EVENT_PATH, "utf8"), "イベントのファイル") as { inputs?: unknown } | null;
-  return event?.inputs;
+  const event = parseJson(await readFile(env.GITHUB_EVENT_PATH, "utf8"), "イベントのファイル");
+  return isRecord(event) ? event.inputs : undefined;
 }
 
 /** JSON.parse のエラーは中身の一部をメッセージに含むので、そのまま出さない */
@@ -72,8 +73,8 @@ export function parseUrlList(raw: string): string[] {
     } catch {
       throw new JobError("入力 imageUrls が JSON として読めない");
     }
-    if (!Array.isArray(arr) || arr.some((x) => typeof x !== "string")) throw new JobError("入力 imageUrls が文字列の配列ではない");
-    return (arr as string[]).map((u) => httpsUrl(u, "imageUrls"));
+    if (!isStrings(arr)) throw new JobError("入力 imageUrls が文字列の配列ではない");
+    return arr.map((u) => httpsUrl(u, "imageUrls"));
   }
   return t
     .split(/\r?\n/)
@@ -82,9 +83,8 @@ export function parseUrlList(raw: string): string[] {
     .map((u) => httpsUrl(u, "imageUrls"));
 }
 
-export function parseJob(input: unknown): VideoJob {
-  if (typeof input !== "object" || input === null) throw new JobError("入力がオブジェクトではない");
-  const i = input as Record<string, unknown>;
+export function parseJob(i: unknown): VideoJob {
+  if (!isRecord(i)) throw new JobError("入力がオブジェクトではない");
   const runId = str(i.runId, "runId", { max: 100 });
   // キャッシュのキーとファイル名に使うので、形を絞る
   if (!/^[A-Za-z0-9_-]+$/.test(runId)) throw new JobError("入力 runId は英数字と - _ だけ");

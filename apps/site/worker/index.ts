@@ -1,4 +1,4 @@
-import { imageNameFromPath, isValidWikiKey, pagePath, resolvePagePath, wikiKeyFromHost, type PublicRoutes, type RatingSummary } from "@wiki/shared";
+import { imageNameFromPath, isValidWikiKey, pagePath, publicRoutesSchema, ratingSummarySchema, resolvePagePath, wikiKeyFromHost } from "@wiki/shared";
 import { HSTS, IMMUTABLE, pageCsp, SECURITY_HEADERS, WIKI_DIR } from "./headers";
 
 export type Env = {
@@ -142,13 +142,28 @@ async function serve(request: Request, url: URL, env: Env, target: string, ctx: 
 async function missingPage(url: URL, env: Env, routesUrl: URL): Promise<Response | null> {
   const routesRes = await env.ASSETS.fetch(routesUrl);
   if (!routesRes.ok) return null;
-  const result = resolvePagePath(url.pathname, (await routesRes.json()) as PublicRoutes);
+  const routes = publicRoutesSchema.safeParse(await jsonOrNull(routesRes));
+  if (!routes.success) {
+    // 旧URLの転送ができないだけなので、500 にはせず、ふつうの 404 を返す
+    console.error(`${routesUrl.pathname} is not in the expected shape`);
+    return null;
+  }
+  const result = resolvePagePath(url.pathname, routes.data);
   if (result?.status === 301) return Response.redirect(new URL(result.location, url).href, 301);
   if (result?.status !== 410) return null;
   return new Response(
     '<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="robots" content="noindex"><title>削除されました</title><p>この記事は削除されました。<a href="/">トップへ</a></p></html>',
     { status: 410, headers: { "content-type": "text/html; charset=utf-8" } },
   );
+}
+
+/** 応答の本文を JSON として読む。JSON でなければ null（使う前に、zod で形を確かめる） */
+async function jsonOrNull(res: Response): Promise<unknown> {
+  try {
+    return await res.json();
+  } catch {
+    return null;
+  }
 }
 
 /** その wiki の 404 のページ。wiki が無ければ文字だけ */
@@ -253,9 +268,14 @@ async function rate(request: Request, url: URL, env: Env, wiki: string, pageId: 
   }
   const res = await forwardRating(request, env.API, wiki, pageId);
   if (cache && ctx && res.status === 200) {
-    const summary = { ...((await res.clone().json()) as RatingSummary), mine: null };
-    const stored = Response.json(summary, { headers: { "cache-control": `public, max-age=${RATING_CACHE_SEC}` } });
-    ctx.waitUntil(cache.put(cacheKey, stored).catch(() => undefined));
+    const summary = ratingSummarySchema.safeParse(await jsonOrNull(res.clone()));
+    // 知らない形の応答は覚えない（覚えると、直ったあとも1日のあいだ、それを返し続ける）
+    if (summary.success) {
+      const stored = Response.json({ ...summary.data, mine: null }, { headers: { "cache-control": `public, max-age=${RATING_CACHE_SEC}` } });
+      ctx.waitUntil(cache.put(cacheKey, stored).catch(() => undefined));
+    } else {
+      console.error("the rating summary is not in the expected shape");
+    }
   }
   return res;
 }

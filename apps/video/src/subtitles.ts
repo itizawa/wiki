@@ -3,7 +3,18 @@
  * 書き起こしは、言い間違い・言い換え・聞き間違いで台本と少し違うので、文字ごとの最長共通部分列で対応づける。
  */
 
+import { isRecord } from "./json.ts";
+
 export type Word = { text: string; start: number; end: number };
+/** 書き起こしの JSON（`{ duration, words }`。scripts/transcribe.py が書く）から、単語を読む。知らない形なら、そう言って止める */
+export function parseTranscript(text: string): Word[] {
+  const isWord = (w: unknown): w is Word => isRecord(w) && typeof w.text === "string" && typeof w.start === "number" && typeof w.end === "number";
+  const transcript: unknown = JSON.parse(text);
+  const words = isRecord(transcript) && Array.isArray(transcript.words) ? transcript.words : null;
+  if (!words?.every(isWord)) throw new Error("書き起こしの JSON が、知らない形になっている");
+  return words;
+}
+
 export type Timing = { start: number; end: number };
 export type Cue = { text: string; start: number; end: number };
 

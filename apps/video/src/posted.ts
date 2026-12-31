@@ -5,6 +5,7 @@
  * 限定公開の動画の URL をそのまま置かないよう、暗号にして書く。鍵は、Actions のシークレット ROUTINE_RECORD_TOKEN から作る。
  */
 import { createCipheriv, createDecipheriv, hkdfSync, randomBytes } from "node:crypto";
+import { isRecord } from "./json.ts";
 
 export type Posted = { videoId: string; videoUrl: string };
 
@@ -25,11 +26,17 @@ export function sealPosted(posted: Posted, secret: string): string {
 /** {@link sealPosted} で書いたものを読む。鍵が違う・壊れているときは PostedError（中身はメッセージに入れない） */
 export function openPosted(text: string, secret: string): Posted {
   try {
-    const sealed = JSON.parse(text) as Record<"salt" | "iv" | "tag" | "data", string>;
-    const bytes = (name: "salt" | "iv" | "tag" | "data") => Buffer.from(sealed[name], "base64");
+    const sealed: unknown = JSON.parse(text);
+    const bytes = (name: "salt" | "iv" | "tag" | "data") => {
+      const value = isRecord(sealed) ? sealed[name] : undefined;
+      if (typeof value !== "string") throw new Error(`no ${name}`);
+      return Buffer.from(value, "base64");
+    };
     const decipher = createDecipheriv("aes-256-gcm", keyOf(secret, bytes("salt")), bytes("iv"), { authTagLength: 16 });
     decipher.setAuthTag(bytes("tag"));
-    return JSON.parse(Buffer.concat([decipher.update(bytes("data")), decipher.final()]).toString("utf8")) as Posted;
+    const posted: unknown = JSON.parse(Buffer.concat([decipher.update(bytes("data")), decipher.final()]).toString("utf8"));
+    if (!isRecord(posted) || typeof posted.videoId !== "string" || typeof posted.videoUrl !== "string") throw new Error("not a posted record");
+    return { videoId: posted.videoId, videoUrl: posted.videoUrl };
   } catch {
     throw new PostedError("投稿済みの印（posted.json）を読めない（シークレット ROUTINE_RECORD_TOKEN を、投稿のあとで変えていないか確かめる）");
   }

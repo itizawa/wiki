@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { audioIdsInBody, audioTypeOfName, formatBytes, audioMarkdown, audioStart, matchAudio, audioIdOfObjectName, audioObjectName, durationMsOf, formatDuration, sniffAudioType } from "./audio";
+import { audioIdsInBody, audioTypeOfName, formatBytes, audioMarkdown, audioStart, matchAudio, audioIdOfObjectName, audioObjectName, durationMsOf, formatDuration, type PageAudio, pageAudioSchema, sniffAudioType } from "./audio";
 
 const pad = (...b: number[]) => new Uint8Array([...b, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
 const text = (s: string) => new TextEncoder().encode(`${s}\0\0\0\0\0\0\0\0`);
@@ -98,5 +98,15 @@ describe("@audio（本文に音声を置く行）", () => {
     const other = "11111111-2222-4333-8444-555555555555";
     expect(audioIdsInBody(`a\n\n@audio ${id}\n\n\`\`\`\n@audio ${other}\n\`\`\`\n\n@audio ${other}`)).toEqual([id, other]);
     expect(audioIdsInBody("本文だけ")).toEqual([]);
+  });
+});
+
+describe("pageAudioSchema", () => {
+  it("accepts an attached audio, and refuses other shapes", () => {
+    const audio: PageAudio = { id: "a1", name: "録音.webm", contentType: "audio/webm", bytes: 10, durationMs: null, createdAt: "2026-10-01T00:00:00.000Z", createdByName: null };
+    expect(pageAudioSchema.parse(audio)).toEqual(audio);
+    for (const broken of [null, {}, { ...audio, id: undefined }, { ...audio, contentType: "image/png" }, { ...audio, contentType: "toString" }, { ...audio, bytes: "10" }]) {
+      expect(pageAudioSchema.safeParse(broken).success).toBe(false);
+    }
   });
 });

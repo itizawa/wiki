@@ -65,6 +65,16 @@ export type RatingSummary = {
   mine: number | null;
 };
 
+const ratingCount = z.number().int().min(0);
+
+/** 評価の応答（API の返事・エッジのキャッシュ）を、使う前に確かめる */
+export const ratingSummarySchema: z.ZodType<RatingSummary> = z.object({
+  counts: z.tuple([ratingCount, ratingCount, ratingCount, ratingCount, ratingCount]),
+  total: ratingCount,
+  average: z.number().nullable(),
+  mine: z.number().int().min(RATING_MIN).max(RATING_MAX).nullable(),
+});
+
 /** 星ごとの件数から、件数の合計と平均を出す */
 export function summarizeRatings(counts: RatingSummary["counts"], mine: number | null = null): RatingSummary {
   const total = counts.reduce((a, b) => a + b, 0);

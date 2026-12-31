@@ -78,7 +78,7 @@ import type {
   WikiTag,
   WikiSummary,
 } from "@wiki/shared";
-import { AUDIO_LIMIT_LABEL, IMAGE_LIMIT_LABEL, PAGE_TITLE_MAX } from "@wiki/shared";
+import { AUDIO_LIMIT_LABEL, IMAGE_LIMIT_LABEL, isRecord, PAGE_TITLE_MAX, pageAudioSchema, visibilitySchema } from "@wiki/shared";
 import { shrinkImage } from "./shrinkImage";
 
 export class ApiError extends Error {
@@ -110,9 +110,19 @@ export function currentWikiKey(): string {
 const w = (path: string) => `/admin/w/${encodeURIComponent(wikiKey)}${path}`;
 
 /** エラー応答（`{ error: { code, message, details } }`）から ApiError を作る。本文が読めなかった（null）ときは statusText を使う */
-function apiError(res: Response, data: any): ApiError {
-  const err = data?.error ?? {};
-  return new ApiError(res.status, err.code ?? "error", err.message ?? res.statusText, err.details);
+function apiError(res: Response, data: unknown): ApiError {
+  const err = isRecord(data) && isRecord(data.error) ? data.error : {};
+  return new ApiError(
+    res.status,
+    typeof err.code === "string" ? err.code : "error",
+    typeof err.message === "string" ? err.message : res.statusText,
+    err.details,
+  );
+}
+
+/** 成功（2xx）なのに、中身が知らない形だったとき。受け取った側が undefined を使ってしまう前に止める */
+function unexpectedResponse(res: Response): ApiError {
+  return new ApiError(res.status, "unexpected_response", "the response is not in the expected shape");
 }
 
 async function request<T>(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
@@ -124,7 +134,7 @@ async function request<T>(method: string, path: string, body?: unknown, signal?:
     signal,
   });
   const text = await res.text();
-  const data = text ? JSON.parse(text) : null;
+  const data: unknown = text ? JSON.parse(text) : null;
   if (!res.ok) {
     throw apiError(res, data);
   }
@@ -145,11 +155,12 @@ async function upload(path: string, file: Blob): Promise<{ url: string }> {
     headers: { "content-type": file.type || "application/octet-stream" },
     body: file,
   });
-  const data = await res.json().catch(() => null);
+  const data: unknown = await res.json().catch(() => null);
   if (!res.ok) {
     throw apiError(res, data);
   }
-  return data as { url: string };
+  if (!isRecord(data) || typeof data.url !== "string") throw unexpectedResponse(res);
+  return { url: data.url };
 }
 
 /** via：外部のアプリ（MCP）から保存した版なら、そのアプリの名前 */
@@ -268,9 +279,11 @@ export const api = {
       headers: { "content-type": file.type || "application/octet-stream" },
       body: file,
     });
-    const data = await res.json().catch(() => null);
+    const data: unknown = await res.json().catch(() => null);
     if (!res.ok) throw apiError(res, data);
-    return data as PageAudio;
+    const audio = pageAudioSchema.safeParse(data);
+    if (!audio.success) throw unexpectedResponse(res);
+    return audio.data;
   },
   /** 録音を書き起こす（音声入力。管理者だけ。音声は API に残らない）。本文は音声そのまま */
   transcribeAudio: async (file: Blob): Promise<{ text: string }> => {
@@ -280,9 +293,10 @@ export const api = {
       headers: { "content-type": file.type || "application/octet-stream" },
       body: file,
     });
-    const data = await res.json().catch(() => null);
+    const data: unknown = await res.json().catch(() => null);
     if (!res.ok) throw apiError(res, data);
-    return data as { text: string };
+    if (!isRecord(data) || typeof data.text !== "string") throw unexpectedResponse(res);
+    return { text: data.text };
   },
   deletePageAudio: (pageId: string, id: string) => request<{ ok: true }>("DELETE", w(`/pages/${pageId}/audio/${id}`)),
   /** 音声を再生する URL（管理画面にログインしている Cookie で取り出す） */
@@ -475,9 +489,20 @@ export const api = {
 
 const VISIBILITY_LABEL = { public: "公開", unlisted: "限定公開", private: "非公開" } as const;
 
+/** エラーに付いてきた詳しい内容（`details`）の項目。オブジェクトでなければ空。項目の値は、使う前に確かめる */
+const detailsOf = (err: ApiError): Record<string, unknown> => (isRecord(err.details) ? err.details : {});
+
+/** 配列の要素のうち、オブジェクトだけを返す。配列でなければ空 */
+const recordsIn = (value: unknown): Record<string, unknown>[] => (Array.isArray(value) ? value.filter(isRecord) : []);
+
+/** `draft_conflict` の `details` から、その箇所を編集中の人を読む */
+export function draftConflictEditors(err: ApiError): { id: string; name: string }[] {
+  return recordsIn(detailsOf(err).editors).flatMap(({ id, name }) => (typeof id === "string" && typeof name === "string" ? [{ id, name }] : []));
+}
+
 /** 画像の条件。ロゴ・ファビコンは本文の画像より狭いので、API が返した条件があればそれを出す */
 function imageLimit(err: ApiError): string {
-  const limit = (err.details as { limit?: unknown } | undefined)?.limit;
+  const { limit } = detailsOf(err);
   return typeof limit === "string" ? limit : IMAGE_LIMIT_LABEL;
 }
 
@@ -486,18 +511,21 @@ const FIELD_LABEL: Record<string, string> = { title: "タイトル", bodyMd: "�
 
 /** `invalid_input` の `details`（zod の項目の配列）から、どの項目をどう直すかを言う。分からなければ、確かめるよう促す */
 export function invalidInputMessage(details: unknown): string {
-  const issues = Array.isArray(details) ? (details as { path?: unknown; code?: string }[]) : [];
-  const first = issues.find((i) => Array.isArray(i.path) && typeof i.path[0] === "string" && FIELD_LABEL[i.path[0]]);
-  const field = first && Array.isArray(first.path) ? (first.path[0] as string) : null;
-  if (field === "title") {
-    return first?.code === "too_small" ? "タイトルを入れてください。" : `タイトルは${PAGE_TITLE_MAX}字までです。短くしてください。`;
+  const issues = recordsIn(details).map(({ path, code }) => {
+    const field: unknown = Array.isArray(path) ? path[0] : undefined;
+    return { field: typeof field === "string" ? field : "", code };
+  });
+  const first = issues.find((i) => FIELD_LABEL[i.field]);
+  if (first?.field === "title") {
+    return first.code === "too_small" ? "タイトルを入れてください。" : `タイトルは${PAGE_TITLE_MAX}字までです。短くしてください。`;
   }
-  if (field) return `${FIELD_LABEL[field]}の内容に誤りがあります。確かめて、もう一度お試しください。`;
+  if (first) return `${FIELD_LABEL[first.field]}の内容に誤りがあります。確かめて、もう一度お試しください。`;
   return "入力内容に誤りがあります。各項目を確かめて、もう一度お試しください。";
 }
 
 /** `details` を使わず、`code` だけで決まる文言 */
 const MESSAGES: Record<string, string> = {
+  unexpected_response: "サーバーから、知らない形の応答が返りました。画面を読み込み直してから、うまくいっているか確かめてください。",
   not_found: "見つかりません。ゴミ箱に入れられたか、URL が違います。",
   invalid_request: "接続の依頼が見つからないか、期限が切れています。",
   version_conflict: "別の画面で先に版が作られています。最新の版を読み込んでから編集してください。",
@@ -547,8 +575,8 @@ const MESSAGES: Record<string, string> = {
 const DETAIL_MESSAGES: Record<string, (err: ApiError) => string> = {
   invalid_input: (err) => invalidInputMessage(err.details),
   draft_conflict: (err) => {
-    const editors = (err.details as { editors?: { name: string }[] } | undefined)?.editors ?? [];
-    const who = editors.length > 0 ? `${editors.map((e) => e.name).join("、")} さん` : "ほかの人";
+    const names = recordsIn(detailsOf(err).editors).flatMap(({ name }) => (typeof name === "string" ? [name] : []));
+    const who = names.length > 0 ? `${names.join("、")} さん` : "ほかの人";
     return `${who}がこの箇所を編集中のため、採用できません。編集が版になるのを待つか、本人に確かめてください。`;
   },
   image_too_large: (err) => `画像が大きすぎます。${imageLimit(err)}です。`,
@@ -556,34 +584,36 @@ const DETAIL_MESSAGES: Record<string, (err: ApiError) => string> = {
   unsupported_audio_type: () => `この形式の音声は上げられません。${AUDIO_LIMIT_LABEL}です。`,
   unsupported_image_type: (err) => `この形式の画像はアップロードできません。${imageLimit(err)}です。`,
   x_rejected: (err) => {
-    const detail = (err.details as { detail?: unknown } | undefined)?.detail;
+    const { detail } = detailsOf(err);
     const reason = typeof detail === "string" && detail ? `（X からの説明：${detail}）` : "";
     return `X がこのポストを受け付けませんでした${reason}。同じ文面を続けてポストすると断られます。文面を変えて、もう一度お試しください。`;
   },
   bluesky_rejected: (err) => {
-    const detail = (err.details as { detail?: unknown } | undefined)?.detail;
+    const { detail } = detailsOf(err);
     const reason = typeof detail === "string" && detail ? `（Bluesky からの説明：${detail}）` : "";
     return `Bluesky がこの操作を受け付けませんでした${reason}。文面を変えるか、時間をおいて、もう一度お試しください。`;
   },
   sns_not_connected: (err) => {
-    const provider = (err.details as { provider?: unknown } | undefined)?.provider;
+    const { provider } = detailsOf(err);
     const label = provider === "bluesky" ? "Bluesky" : "X";
     return `この wiki には、${label} のアカウントが連携されていません。先に「${label} と連携する」から連携してください。`;
   },
   routine_in_use: (err) => {
-    const d = err.details as { blocks?: number; wikis?: { key: string; name: string; blocks: number }[] } | undefined;
-    const where = (d?.wikis ?? []).map((x) => `${x.name}（${x.blocks} ブロック）`).join("、");
+    const where = recordsIn(detailsOf(err).wikis)
+      .flatMap(({ name, blocks }) => (typeof name === "string" && typeof blocks === "number" ? [`${name}（${blocks} ブロック）`] : []))
+      .join("、");
     return `ワークフローのブロックが使っているため、削除できません。${where ? `使っている wiki：${where}。` : ""}先に、各 wiki の「ワークフロー」で、ブロックのアクションから外してください。`;
   },
   exceeds_parent: (err) => {
-    const d = err.details as { parentTitle?: string; parentVisibility?: keyof typeof VISIBILITY_LABEL } | undefined;
-    const parent = d?.parentTitle ? `親ページ「${d.parentTitle}」` : "親ページ";
-    const label = d?.parentVisibility ? VISIBILITY_LABEL[d.parentVisibility] : "より狭い公開範囲";
+    const { parentTitle, parentVisibility } = detailsOf(err);
+    const parent = typeof parentTitle === "string" && parentTitle ? `親ページ「${parentTitle}」` : "親ページ";
+    const visibility = visibilitySchema.safeParse(parentVisibility);
+    const label = visibility.success ? VISIBILITY_LABEL[visibility.data] : "より狭い公開範囲";
     return `${parent}が${label}のため、それより広い公開範囲にはできません。先に親ページを公開するか、このページの公開範囲を狭めてください。`;
   },
   descendants_wider: (err) => {
-    const count = (err.details as { count?: number } | undefined)?.count;
-    return `配下に、それより広い公開範囲のページが${count ? ` ${count} 件` : ""}あります。配下のページもまとめて変えるか、先に配下のページを狭めてください。`;
+    const { count } = detailsOf(err);
+    return `配下に、それより広い公開範囲のページが${typeof count === "number" && count ? ` ${count} 件` : ""}あります。配下のページもまとめて変えるか、先に配下のページを狭めてください。`;
   },
 };
 

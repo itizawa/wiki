@@ -7,7 +7,7 @@ import { promisify } from "node:util";
 import { concatArgs, concatList, finalArgs, sceneSpans, segmentArgs, thumbnailArgs, wavArgs, wrapHeading } from "./ffmpeg.ts";
 import type { VideoJob } from "./job.ts";
 import { assignImages, parseScript } from "./script.ts";
-import { alignSentences, splitLongCue, toSrt, type Cue, type Word } from "./subtitles.ts";
+import { alignSentences, parseTranscript, splitLongCue, toSrt, type Cue } from "./subtitles.ts";
 
 const run = promisify(execFile);
 
@@ -117,8 +117,8 @@ export async function build(job: VideoJob, opt: BuildOptions): Promise<BuildResu
   if (!opt.transcriptFile) {
     await run("python3", [join(import.meta.dirname, "..", "scripts", "transcribe.py"), wav, transcriptFile], { maxBuffer: 16 * 1024 * 1024, timeout: 45 * 60_000 });
   }
-  const transcript = JSON.parse(await readFile(transcriptFile, "utf8")) as { words: Word[] };
-  const timings = alignSentences(sentences, transcript.words, durationSec);
+  const words = parseTranscript(await readFile(transcriptFile, "utf8"));
+  const timings = alignSentences(sentences, words, durationSec);
   const cues = sentences.flatMap((s, i) => splitLongCue({ text: s, ...timings[i]! }));
   const srt = join(dir, "subs.srt");
   await writeFile(srt, toSrt(cues), "utf8");
