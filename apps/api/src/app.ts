@@ -187,4 +187,4 @@ export function createApp(deps: Deps) {
 }
 
 export type App = ReturnType<typeof createApp>;
-// CI の時間を測るための変更（マージしない） 6
+// CI の時間を測るための変更（マージしない） 7
