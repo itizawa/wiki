@@ -16,6 +16,8 @@ if [ -z "$base" ] || git diff --name-only "$base...HEAD" | grep -qvE '^(apps|pac
 else
   filter="--filter='...[$base]' --filter='!wiki'"
 fi
-affected=$(eval "pnpm $filter ls --depth -1 --json" | node -e 'let s="";process.stdin.on("data",(d)=>(s+=d)).on("end",()=>console.log(JSON.parse(s||"[]").map((p)=>p.name).join(" ")))')
+# pnpm が落ちたら、ここで止まる（パイプでつなぐと失敗が消え、「確かめるものが無い」と同じになる）
+projects=$(eval "pnpm $filter ls --depth -1 --json")
+affected=$(printf '%s' "$projects" | node -e 'let s="";process.stdin.on("data",(d)=>(s+=d)).on("end",()=>console.log(JSON.parse(s||"[]").map((p)=>p.name).join(" ")))')
 echo "filter=$filter"
 echo "affected=$affected"
