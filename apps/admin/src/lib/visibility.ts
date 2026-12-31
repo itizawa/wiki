@@ -11,7 +11,7 @@ export function pageHierarchy(
   const nodes = data?.trees[0]?.nodes ?? [];
   const toPage = (id: string): HierarchyPage => {
     const p = data?.pages[id];
-    const visibility = (p?.visibility ?? "private") as Visibility;
+    const visibility: Visibility = p?.visibility ?? "private";
     return { id, title: p?.title ?? id, visibility, published: visibility !== "private" && p?.publishedVersionId != null };
   };
   const parentId = nodes.find((n) => n.pageId === pageId)?.parentNodeId ?? null;

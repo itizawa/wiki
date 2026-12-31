@@ -66,6 +66,7 @@ import type {
   TaskPage,
   TaskStatus,
   UpdateTaskInput,
+  Visibility,
   Workflow,
   WorkflowBlock,
   WorkflowBlockInput,
@@ -164,7 +165,7 @@ export type StructureResponse = {
       title: string;
       /** 設定した絵文字。無ければ null */
       icon: string | null;
-      visibility: string;
+      visibility: Visibility;
       publishedVersionId: string | null;
       /** 限定公開の URL に入るキー。限定公開にしたことが無ければ null */
       unlistedKey: string | null;
