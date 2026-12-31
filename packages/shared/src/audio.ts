@@ -1,3 +1,5 @@
+import { z } from "zod";
+
 /**
  * ページに添付する音声。動画のナレーションなど、公開前の素材として置く（公開サイトには出さない）。
  * 本文の好きな位置に置くときは、専用の1行 `@audio {音声の ID}` を書く（下の `audioMarkdown`）。印の無い音声は、本文の下の一覧に出る。
@@ -57,6 +59,17 @@ export type PageAudio = {
   /** 上げた人の名前（無ければメールアドレス） */
   createdByName: string | null;
 };
+
+/** 音声を上げたときの応答を、使う前に確かめる */
+export const pageAudioSchema: z.ZodType<PageAudio> = z.object({
+  id: z.string(),
+  name: z.string(),
+  contentType: z.custom<AudioType>((v) => typeof v === "string" && Object.hasOwn(AUDIO_TYPES, v)),
+  bytes: z.number(),
+  durationMs: z.number().nullable(),
+  createdAt: z.string(),
+  createdByName: z.string().nullable(),
+});
 
 const ascii = (bytes: Uint8Array, offset: number, text: string) => [...text].every((ch, i) => bytes[offset + i] === ch.charCodeAt(0));
 

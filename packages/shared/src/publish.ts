@@ -1,7 +1,7 @@
 import { z } from "zod";
-import type { WikiHome } from "./home";
+import { resolveHome, type WikiHome } from "./home";
 import type { LinkCardData } from "./linkCard";
-import type { WikiTheme } from "./theme";
+import { resolveTheme, type WikiTheme } from "./theme";
 
 /** 公開操作で選べる公開範囲（private は「非公開化」で扱う）。 */
 export const publishVisibilitySchema = z.enum(["public", "unlisted"]);
@@ -164,3 +164,60 @@ export type PublicManifest = {
   /** アーカイブ中の wiki は含めない */
   wikis: WikiManifest[];
 };
+
+/** 無ければ null にする文字列。null にできる項目は、その項目がまだ無い古い API のマニフェストからもビルドできるようにする */
+const textOrNull = z.string().nullable().default(null);
+
+const manifestPageSchema = z.object({
+  id: z.string(),
+  path: z.string(),
+  title: z.string(),
+  icon: textOrNull,
+  cover: textOrNull,
+  bodyMd: z.string(),
+  firstPublishedAt: z.string(),
+  revisedAt: z.string(),
+  monetization: z.record(z.string(), z.unknown()).nullable().default(null),
+  tags: z.array(z.object({ id: z.string(), name: z.string() })).optional(),
+});
+
+const manifestUnlistedPageSchema = z.object({
+  key: z.string(),
+  path: z.string(),
+  title: z.string(),
+  icon: textOrNull,
+  cover: textOrNull,
+  bodyMd: z.string(),
+  revisedAt: z.string(),
+});
+
+const manifestTreeSchema = z.object({
+  key: z.string(),
+  isPrimary: z.boolean(),
+  nodes: z.array(z.object({ nodeId: z.string(), pageId: z.string(), parentNodeId: z.string().nullable(), position: z.string() })),
+});
+
+const wikiManifestSchema = z.object({
+  key: z.string(),
+  name: z.string(),
+  // テーマとトップの設定は、項目ごとに既定へ戻しながら読む決まりがあるので、それに任せる（ここでビルドを止めない）
+  theme: z.unknown().optional().transform(resolveTheme),
+  home: z.unknown().optional().transform(resolveHome),
+  gaMeasurementId: textOrNull,
+  searchConsoleVerification: textOrNull,
+  adsensePublisherId: textOrNull,
+  // 古い API のマニフェストには無い（公開サイトのビルドは使わない）
+  contentHash: z.string().default(""),
+  pages: z.array(manifestPageSchema),
+  unlisted: z.array(manifestUnlistedPageSchema),
+  trees: z.array(manifestTreeSchema),
+  linkPreviews: z.record(z.string(), z.object({ title: z.string(), description: textOrNull, siteName: textOrNull })).optional(),
+  gone: z.array(z.string()),
+});
+
+/** 公開サイトのビルドが、読んだマニフェストを使う前に確かめる。知らない項目は捨てる */
+export const publicManifestSchema: z.ZodType<PublicManifest> = z.object({
+  generatedAt: z.string(),
+  contentHash: z.string(),
+  wikis: z.array(wikiManifestSchema),
+});

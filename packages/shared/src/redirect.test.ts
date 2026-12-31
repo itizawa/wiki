@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { resolvePagePath } from "./redirect";
+import { publicRoutesSchema, resolvePagePath } from "./redirect";
 import { isoToJstLocal, jstDate, jstLocalToIso } from "./time";
 
 const routes = { canonical: { abcdefghij: "/p/abcdefghij" }, gone: ["zzzzzzzzzz"] };
@@ -29,5 +29,14 @@ describe("JST helpers", () => {
     expect(new Date(iso).toISOString()).toBe("2026-10-09T22:00:00.000Z");
     expect(isoToJstLocal("2026-10-09T22:00:00.000Z")).toBe("2026-10-10T07:00");
     expect(jstDate("2026-10-09T22:00:00.000Z")).toBe("2026-10-10");
+  });
+});
+
+describe("publicRoutesSchema", () => {
+  it("accepts what the build writes, and refuses a file without the maps", () => {
+    expect(publicRoutesSchema.parse(routes)).toEqual(routes);
+    for (const broken of [null, [], {}, { canonical: {} }, { canonical: { abcdefghij: 1 }, gone: [] }, { canonical: {}, gone: "zzzzzzzzzz" }]) {
+      expect(publicRoutesSchema.safeParse(broken).success).toBe(false);
+    }
   });
 });
