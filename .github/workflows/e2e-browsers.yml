@@ -1,0 +1,59 @@
+# E2E（ci.yml の e2e）が使うブラウザ（Chromium）を、main のキャッシュに用意しておく。
+# PR が残したキャッシュは、ほかの PR からは読めない。e2e は PR でしか走らないので、ここで残さないと、どの PR も毎回ダウンロードすることになる。
+# デプロイを待たせないよう、deploy.yml とは別のワークフローにする
+name: E2E browsers
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - "**/*.md"
+      - ".claude/**"
+      - "aidlc/**"
+  # このファイルを変えた PR では、動くことを確かめるために走らせる（残したキャッシュは、その PR の中だけで使われる）
+  pull_request:
+    paths:
+      - .github/workflows/e2e-browsers.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: e2e-browsers-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  chromium:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # package.json は版を固定で書いている（^ を付けない）ので、依存を入れなくても版が分かる。
+      # キーと path は、取り出す側（ci.yml の e2e）と同じにする
+      - name: Get Playwright version
+        id: playwright
+        run: |
+          version=$(jq -er '.devDependencies["@playwright/test"]' apps/e2e/package.json)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - name: Look for the cache
+        id: browsers
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}
+          lookup-only: true
+      - if: steps.browsers.outputs.cache-hit != 'true'
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - if: steps.browsers.outputs.cache-hit != 'true'
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - if: steps.browsers.outputs.cache-hit != 'true'
+        run: pnpm install --frozen-lockfile
+      - if: steps.browsers.outputs.cache-hit != 'true'
+        run: pnpm --filter @wiki/e2e exec playwright install chromium
+      - if: steps.browsers.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}
