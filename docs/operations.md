@@ -28,9 +28,9 @@ packages/shared  型、zodスキーマ（構造操作）、URLルール、構造
 - 「Deploy」の手動実行（Actions → Deploy → Run workflow）と、記事の公開のあとのビルド（デプロイフック）は、変わったファイルに関係なく動く
 - `.md` や `.claude/` の中のファイルを、ビルドや実行時に読むようにしたら、`deploy.yml` の `paths-ignore` から外す（外さないと、その変更が本番に出ない）
 - `wrangler` はルートの `package.json` の devDependency で版を固定している。Actions も、手元の `pnpm --filter @wiki/api deploy` なども、Workers Builds の `npx wrangler deploy` も、その版を使う（`npx wrangler` は、版を付けなければ、リポジトリに入っている Wrangler を使う）。版を上げると3つの Worker のデプロイすべてに効く。Workers Builds が実際に使った版は、ビルドのログの先頭に出る
-- ワークフロー（`ci.yml` `deploy.yml` `video.yml`）は、`GITHUB_TOKEN` の権限を `contents: read` に絞っている。PR へのコメントなど、書き込みの要る処理を足すときは、そのジョブにだけ権限を足す
+- ワークフロー（`ci.yml` `deploy.yml` `e2e-browsers.yml` `video.yml`）は、`GITHUB_TOKEN` の権限を `contents: read` に絞っている。PR へのコメントなど、書き込みの要る処理を足すときは、そのジョブにだけ権限を足す
 - `CLOUDFLARE_API_TOKEN` と `CLOUDFLARE_ACCOUNT_ID` は、`wrangler deploy` を動かすステップにだけ渡す（`pnpm install` やマイグレーションのステップには渡さない）。Cloudflare を触るステップを足すときは、そのステップの `env` に書く
-- Actions（`uses:`）は、GitHub 公式（`actions/*`）もサードパーティ（`pnpm/action-setup`）も、すべて `owner/repo@<40 桁の SHA> # vX.Y.Z` の形でコミットの SHA に固定する（タグは持ち主があとから付け替えられるため）。Renovate（`helpers:pinGitHubActionDigests`）が SHA とコメントの版をそろえて更新の PR を出す。手で `uses:` を足すときはタグのままでもよく、次の Renovate の実行で SHA に直る。`services` の `postgres` のイメージは CI でしか使わずシークレットも渡さないので、タグのままにする
+- Actions（`uses:`）は、GitHub 公式（`actions/*`）もサードパーティ（`pnpm/action-setup`）も、すべて `owner/repo@<40 桁の SHA> # vX.Y.Z` の形でコミットの SHA に固定する（タグは持ち主があとから付け替えられるため）。Renovate（`helpers:pinGitHubActionDigests`）が SHA とコメントの版をそろえて更新の PR を出す。手で `uses:` を足すときはタグのままでもよく、次の Renovate の実行で SHA に直る。E2E の `postgres` のイメージ（`ci.yml` の `POSTGRES_VERSION`）は CI でしか使わずシークレットも渡さないので、タグのままにする
 
 | 対象 | 置き場所 | 設定ファイル |
 |---|---|---|
@@ -361,6 +361,7 @@ pnpm --filter @wiki/e2e e2e                         # マイグレーション�
 
 - DB は実行をまたいで残る（テストはページのタイトルに時刻を入れて見分ける）
 - CI では、PR が管理画面か API に影響するときだけ走る（`ci.yml` の `e2e`）。型チェックとテストの終わりを待たずに並んで走る。管理画面を変えた PR では、このジョブで管理画面をビルドする。変えていない PR では、`main` でビルド済みの管理画面（Actions のキャッシュ `admin-dist-<sha>`。`main` への push の `check` が残す）を使い、ビルドを省く。マージ先との分かれ目のコミットから、管理画面に影響する変更の無い範囲をさかのぼって探し（`scripts/ci-admin-dist-keys.sh`）、見つからなければビルドする。どれを使ったかは実行の Summary に出る
+- CI のブラウザ（Chromium）は、`main` への push で `e2e-browsers.yml` が Actions のキャッシュに残したものを使う。Playwright の版を上げる PR では、まだ無いのでその場でダウンロードする
 
 ### 依存の脆弱性（`pnpm audit`）
 
