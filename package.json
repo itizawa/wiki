@@ -8,6 +8,7 @@
   "scripts": {
     "dev": "pnpm --parallel --filter @wiki/api --filter @wiki/admin dev",
     "build": "pnpm -r build",
+    "lint": "oxlint apps packages",
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm -r test",
     "db:generate": "pnpm --filter @wiki/api db:generate",
@@ -16,6 +17,7 @@
     "db:grant-owner": "pnpm --filter @wiki/api db:grant-owner"
   },
   "devDependencies": {
+    "oxlint": "1.100.0",
     "typescript": "7.1.2",
     "wrangler": "4.177.0"
   }
