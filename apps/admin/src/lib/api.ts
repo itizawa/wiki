@@ -626,4 +626,4 @@ export function errorMessage(err: unknown): string {
   }
   return err instanceof Error ? err.message : String(err);
 }
-// CI の時間を測るための変更（マージしない） 3
+// CI の時間を測るための変更（マージしない） 4
