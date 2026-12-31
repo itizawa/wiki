@@ -339,11 +339,10 @@ pnpm exec stryker run --mutate src/home.ts:70-90 --force # 行を指定して、
 
 スキーマを変えたら `pnpm db:generate` でマイグレーションを生成する。
 
-CI（`ci.yml`）は、PR で次のジョブを並べて走らせる。どれも、まず `scope` が確かめるパッケージを決めて（`scripts/ci-scope.sh`）から始まる。
+CI（`ci.yml`）は、PR で次のジョブを並べて走らせる。どのジョブも、まず変更したパッケージと、それに依存するパッケージを調べ（`.github/actions/ci-scope`、中身は `scripts/ci-scope.sh`）、自分の分に影響が無ければそこで終わる（緑になり、流さなかったことが実行の Summary に出る）。
 
 | ジョブ | すること |
 |---|---|
-| `scope` | 変更したパッケージと、それに依存するパッケージを決める |
 | `check` | 依存の脆弱性、lint、型チェック、API 以外のテスト、管理画面のビルド、公開サイトのビルド検査（`build:sample`） |
 | `api-test (1/4)`〜`api-test (4/4)` | API のテストを、テストファイルで4つに分けて流す（`vitest run --shard`）。手元で1つだけ流すときは `pnpm --filter @wiki/api exec vitest run --shard=1/4` |
 | `e2e` | 下の「E2E テスト」 |

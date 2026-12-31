@@ -1,0 +1,27 @@
+# 確かめるパッケージを決める（中身は scripts/ci-scope.sh）。ci.yml の各ジョブが、最初の手順でそれぞれ呼ぶ。
+# 前は専用のジョブで決めてからほかのジョブを始めていたが、その待ち（20秒ほど）がすべての PR に乗るのでやめた。
+# どのジョブも同じコミットを、同じマージ先と比べるので、結果は同じになる。
+# 呼ぶ前に、actions/checkout（PR では fetch-depth: 0）と pnpm/action-setup が要る。依存（pnpm install）は要らない
+name: Decide what to check
+description: 変更したパッケージと、それに依存するパッケージを出す
+outputs:
+  filter:
+    description: pnpm に渡す絞り込み
+    value: ${{ steps.scope.outputs.filter }}
+  affected:
+    description: 確かめるパッケージの名前（空白区切り）
+    value: ${{ steps.scope.outputs.affected }}
+runs:
+  using: composite
+  steps:
+    # PR では、変更したパッケージと、それに依存するパッケージだけを確かめる。
+    # apps/ と packages/ の外（pnpm-lock.yaml、tsconfig.base.json、ワークフローなど）を変えたときと、PR 以外では全部を確かめる。
+    # 決められなかったとき（スクリプトが落ちたとき）は、ジョブごと落とす（何も確かめずに緑にしない）
+    - id: scope
+      shell: bash
+      env:
+        BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || '' }}
+      run: |
+        scope=$(scripts/ci-scope.sh "$BASE")
+        echo "$scope" >> "$GITHUB_OUTPUT"
+        echo "$scope"
