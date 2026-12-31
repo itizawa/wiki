@@ -345,7 +345,7 @@ CI（`ci.yml`）は、PR で次のジョブを並べて走らせる。どれも�
 |---|---|
 | `scope` | 変更したパッケージと、それに依存するパッケージを決める |
 | `check` | 依存の脆弱性、lint、型チェック、API 以外のテスト、管理画面のビルド、公開サイトのビルド検査（`build:sample`） |
-| `api-test (1/2)` `api-test (2/2)` | API のテストを、テストファイルで2つに分けて流す（`vitest run --shard`）。手元で片方だけ流すときは `pnpm --filter @wiki/api exec vitest run --shard=1/2` |
+| `api-test (1/4)`〜`api-test (4/4)` | API のテストを、テストファイルで4つに分けて流す（`vitest run --shard`）。手元で1つだけ流すときは `pnpm --filter @wiki/api exec vitest run --shard=1/4` |
 | `e2e` | 下の「E2E テスト」 |
 
 ### E2E テスト（`apps/e2e`）
