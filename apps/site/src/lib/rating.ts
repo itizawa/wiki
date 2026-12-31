@@ -1,4 +1,4 @@
-import { RATING_MAX, type RatingSummary, summarizeRatings } from "@wiki/shared";
+import { RATING_MAX, type RatingSummary, ratingSummarySchema, summarizeRatings } from "@wiki/shared";
 
 /** 読者の ID を覚えておく localStorage のキー。どの wiki でも同じ ID を使う（wiki はサブドメインごとに別のオリジンなので、実際は wiki ごと） */
 export const RATER_KEY = "wiki.raterId";
@@ -44,11 +44,11 @@ export function saveScore(storage: StorageLike | undefined, pageId: string, scor
 
 export const ratingUrl = (pageId: string) => `/api/ratings/${pageId}`;
 
-/** いまの評価。評価を使っていない wiki・ページ（404）と、取れなかったときは null（評価の欄を出さない）。mine は自分が付けた星 */
+/** いまの評価。評価を使っていない wiki・ページ（404）と、取れなかった・知らない形で返ったときは null（評価の欄を出さない）。mine は自分が付けた星 */
 export async function fetchRating(fetchImpl: typeof fetch, pageId: string, mine: number | null): Promise<RatingSummary | null> {
   try {
     const res = await fetchImpl(ratingUrl(pageId), { headers: { accept: "application/json" } });
-    return res.ok ? { ...((await res.json()) as RatingSummary), mine } : null;
+    return res.ok ? { ...ratingSummarySchema.parse(await res.json()), mine } : null;
   } catch {
     return null;
   }
@@ -76,7 +76,7 @@ export async function sendRating(fetchImpl: typeof fetch, pageId: string, rater:
       headers: { "content-type": "application/json", accept: "application/json" },
       body: JSON.stringify({ score, raterId: rater }),
     });
-    if (res.ok) return { ok: true, summary: (await res.json()) as RatingSummary };
+    if (res.ok) return { ok: true, summary: ratingSummarySchema.parse(await res.json()) };
     if (res.status === 429) return { ok: false, message: "評価が続いたため、少し待ってからもう一度お試しください" };
     return { ok: false, message: "評価を送れませんでした" };
   } catch {

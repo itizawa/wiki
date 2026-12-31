@@ -60,6 +60,14 @@ describe("fetchRating / sendRating", () => {
     expect(limited).toEqual({ ok: false, message: expect.stringContaining("少し待って") });
     expect((await sendRating((async () => new Response("", { status: 500 })) as unknown as typeof fetch, "abcdefghij", ID, 4)).ok).toBe(false);
   });
+
+  it("hides the section, or reports a failure, when a 200 has another shape (it used to break the page while drawing)", async () => {
+    for (const body of [{}, null, { ...summary, counts: [0, 0, 1] }, { ...summary, counts: "00001" }, { ...summary, total: "1" }]) {
+      const odd = (async () => Response.json(body)) as unknown as typeof fetch;
+      expect(await fetchRating(odd, "abcdefghij", null)).toBeNull();
+      expect((await sendRating(odd, "abcdefghij", ID, 4)).ok).toBe(false);
+    }
+  });
 });
 
 describe("applyRating", () => {

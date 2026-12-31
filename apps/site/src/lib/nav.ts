@@ -17,6 +17,24 @@ export type NavItem = {
 /** `/nav.{hash}.json` の中身。wiki ごとに1つで、ツリーの key ごとにツリー全体を持つ。公開ページだけが入る。 */
 export type NavData = { trees: Record<string, NavItem[]> };
 
+const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+
+const isNavItem = (v: unknown): v is NavItem =>
+  isRecord(v) &&
+  typeof v.nodeId === "string" &&
+  typeof v.title === "string" &&
+  (v.icon === null || typeof v.icon === "string") &&
+  typeof v.href === "string" &&
+  Array.isArray(v.children) &&
+  v.children.every(isNavItem) &&
+  (v.more === undefined || v.more === true);
+
+/** 読み込んだ `/nav.{hash}.json` から、そのツリーを取り出す。無い・知らない形なら null */
+export function navTreeOf(data: unknown, treeKey: string): NavItem[] | null {
+  const tree = isRecord(data) && isRecord(data.trees) ? data.trees[treeKey] : undefined;
+  return Array.isArray(tree) && tree.every(isNavItem) ? tree : null;
+}
+
 /**
  * 広い画面で、左の列（サイドバー）を閉じたことを覚える localStorage のキー。閉じている間だけ `SIDEBAR_CLOSED` が入る。
  * 描く前に読むのは Base.astro、書くのは NavDrawer.astro

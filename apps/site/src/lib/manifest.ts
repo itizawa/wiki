@@ -1,4 +1,4 @@
-import { wikiOrigin, type ManifestPage, type ManifestTree, type PublicManifest, type WikiManifest } from "@wiki/shared";
+import { publicManifestSchema, wikiOrigin, type ManifestPage, type ManifestTree, type PublicManifest, type WikiManifest } from "@wiki/shared";
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
@@ -14,8 +14,20 @@ export function manifestPath(): string {
   return resolve(process.env.MANIFEST_PATH ?? ".manifest.json");
 }
 
+/**
+ * マニフェストを、形を確かめて読む。知らない形なら、どこが違うかを言ってビルドを止める
+ * （崩れたサイトを作って公開するより、いま公開しているものを残す）。
+ */
+export function parseManifest(text: string): PublicManifest {
+  const parsed = publicManifestSchema.safeParse(JSON.parse(text));
+  if (parsed.success) return parsed.data;
+  // zod のメッセージは、期待した型と届いた型だけを言う（値は入らない）
+  const issues = parsed.error.issues.slice(0, 5).map((i) => `${i.path.join(".")}: ${i.message}`);
+  throw new Error(`the manifest is not in the expected shape\n${issues.join("\n")}`);
+}
+
 export function loadManifest(): Promise<PublicManifest> {
-  cached ??= readFile(manifestPath(), "utf8").then((text) => JSON.parse(text) as PublicManifest);
+  cached ??= readFile(manifestPath(), "utf8").then(parseManifest);
   return cached;
 }
 
