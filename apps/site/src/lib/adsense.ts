@@ -31,4 +31,4 @@ function validPublisherId(wiki: Partial<Pick<WikiManifest, "adsensePublisherId">
   const id = wiki.adsensePublisherId;
   return typeof id === "string" && isAdsensePublisherId(id) ? id : null;
 }
-// CI の時間を測るための変更（マージしない） 3
+// CI の時間を測るための変更（マージしない） 4
