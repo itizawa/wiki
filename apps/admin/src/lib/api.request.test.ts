@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { api, ApiError, setApiWiki } from "./api";
+import { api, ApiError, errorMessage, setApiWiki } from "./api";
 
 const fetchMock = vi.fn();
 
@@ -190,5 +190,39 @@ describe("upload error handling", () => {
     fetchMock.mockResolvedValue(respond(500, "", "Server Error"));
     const e = await api.uploadImage(file).catch((x) => x);
     expect(e).toMatchObject({ status: 500, code: "error", message: "Server Error" });
+  });
+});
+
+describe("a 2xx whose body is not what the screen expects", () => {
+  const file = new Blob(["x"], { type: "audio/webm" });
+  const audio = { id: "a1", name: "n", contentType: "audio/webm", bytes: 1, durationMs: null, createdAt: "2026-10-01T00:00:00.000Z", createdByName: null };
+  const upload = {
+    uploadImage: () => api.uploadImage(new Blob(["x"], { type: "image/png" })),
+    uploadPageAudio: () => api.uploadPageAudio("p1", file, { name: "n", durationMs: null }),
+    transcribeAudio: () => api.transcribeAudio(file),
+  };
+
+  it("returns the audio and the text when they are complete", async () => {
+    fetchMock.mockImplementation(async () => jsonOk(audio));
+    await expect(upload.uploadPageAudio()).resolves.toEqual(audio);
+    fetchMock.mockImplementation(async () => jsonOk({ text: "こんにちは" }));
+    await expect(upload.transcribeAudio()).resolves.toEqual({ text: "こんにちは" });
+  });
+
+  it.each(["uploadImage", "uploadPageAudio", "transcribeAudio"] as const)("%s stops with a message the reader can act on", async (name) => {
+    for (const body of ["", "<html>", "null", "[]", "{}", '{"url":1,"text":1,"id":1}']) {
+      fetchMock.mockImplementation(async () => respond(200, body));
+      const e = await upload[name]().catch((x) => x);
+      expect(e).toBeInstanceOf(ApiError);
+      expect(e.code).toBe("unexpected_response");
+      expect(errorMessage(e)).toContain("知らない形の応答");
+    }
+  });
+
+  it("falls back to code 'error' and statusText when the error envelope holds other types", async () => {
+    for (const body of ['{"error":"x"}', '{"error":{"code":1,"message":{}}}', "[]", '"x"']) {
+      fetchMock.mockImplementation(async () => respond(500, body, "Server Error"));
+      expect(await api.listPages().catch((x) => x)).toMatchObject({ status: 500, code: "error", message: "Server Error" });
+    }
   });
 });
