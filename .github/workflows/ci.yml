@@ -120,18 +120,19 @@ jobs:
       - if: contains(needs.scope.outputs.affected, '@wiki/site') && (github.event_name == 'pull_request' || inputs.verify)
         run: pnpm --filter @wiki/site build:sample
 
-  # API のテスト。どのテストも PGlite を立ててから始まり、1台（4コア）では4〜5分かかるので、テストファイルを2台に分けて流す（vitest の --shard）。
-  # 落ちたときは、落ちた側のジョブ（api-test (1/2) か (2/2)）のログに、そのファイルの結果が出る
+  # API のテスト。どのテストも PGlite を立ててから始まり、1台（4コア）では4〜5分かかるので、テストファイルを4台に分けて流す（vitest の --shard）。
+  # 台数を変えるときは matrix の shard だけを変える（分母は strategy.job-total なので、書き忘れて流れないファイルが出ることは無い）。
+  # 落ちたときは、落ちた側のジョブ（api-test (1/4) など）のログに、そのファイルの結果が出る
   api-test:
     needs: scope
     if: (github.event_name == 'pull_request' || inputs.verify) && contains(needs.scope.outputs.affected, '@wiki/api')
     runs-on: ubuntu-latest
     strategy:
-      # 片方が落ちても、もう片方は最後まで流す（どのテストが落ちたかを一度に見られるように）
+      # どれかが落ちても、ほかは最後まで流す（どのテストが落ちたかを一度に見られるように）
       fail-fast: false
       matrix:
-        shard: [1, 2]
-    name: api-test (${{ matrix.shard }}/2)
+        shard: [1, 2, 3, 4]
+    name: api-test (${{ matrix.shard }}/${{ strategy.job-total }})
     concurrency:
       group: ci-api-test-${{ matrix.shard }}-${{ github.event.pull_request.number || github.run_id }}
       cancel-in-progress: true
@@ -143,7 +144,7 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm --filter @wiki/api exec vitest run --shard=${{ matrix.shard }}/2
+      - run: pnpm --filter @wiki/api exec vitest run --shard=${{ matrix.shard }}/${{ strategy.job-total }}
 
   # 管理画面と API を、本番と同じ1つの Worker（wrangler dev）で立て、ブラウザで操作して確かめる（apps/e2e）。
   # PR で、管理画面か API に影響する変更（@wiki/e2e が確かめる対象になる変更。e2e は両方に依存している）のときだけ。デプロイの前の確認では走らせない。
