@@ -2,7 +2,8 @@
 /// <reference types="node" />
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { collectCosts } from "./costs";
 import { handleScheduled } from "./index";
 import { prune, PRUNE_CRON } from "./prune";
 import type { Env } from "./tick";
@@ -123,5 +124,26 @@ describe("scheduled", () => {
     const toml = readFileSync(here("../wrangler.toml"), "utf8");
     const crons = /^crons = \[(.*)\]$/m.exec(toml)![1]!.split(",").map((s) => s.trim().replace(/"/g, ""));
     expect(crons).toEqual(["*/5 * * * *", PRUNE_CRON]);
+  });
+});
+
+describe("the daily jobs, when the API answers 200 in another shape", () => {
+  it("reports it in the log instead of logging undefined as a success", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const odd = [null, [], {}, { results: {}, deleted: "3" }, { results: [{ service: "neon" }], deleted: 1, oauth: { tokens: 1 } }, { results: [null], deleted: 1, images: {} }];
+    for (const body of odd) {
+      const impl = (async () => new Response(JSON.stringify(body), { status: 200 })) as typeof fetch;
+      expect(await prune(env, impl)).toBeNull();
+      expect(await collectCosts(env, impl)).toBeNull();
+    }
+    expect(log).toHaveBeenCalledTimes(odd.length * 2);
+    log.mockRestore();
+  });
+
+  it("returns the results as they are, with the parts an older API leaves out", async () => {
+    const answer = (body: unknown) => (async () => new Response(JSON.stringify(body), { status: 200 })) as typeof fetch;
+    const results = [{ service: "neon", ok: false, error: "auth" }];
+    expect(await collectCosts(env, answer({ results }))).toEqual({ results });
+    expect(await prune(env, answer({ deleted: 3 }))).toEqual({ deleted: 3 });
   });
 });

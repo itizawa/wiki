@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { PRUNE_CRON } from "./prune";
 import { CRON_MARK_KEYS, CRON_RECHECK_KEY, tick, type CronMarkStore, type Env, type TickResult } from "./tick";
 
@@ -425,5 +425,60 @@ describe("tick with marks in KV", () => {
     };
     const { impl } = fakeFetch({ [TICK]: { ...idle, next: { ...NO_NEXT, drafts: minutes(5).toISOString() } } });
     expect((await tick({ ...env, CRON_MARKS: store }, impl, AT)).skipped).toBe(false);
+  });
+});
+
+describe("an answer of /internal/tick in another shape", () => {
+  const quiet = () => vi.spyOn(console, "error").mockImplementation(() => undefined);
+
+  it("counts as a failed call: the due marks come back, and nothing is triggered", async () => {
+    const { run: _r, ...noRun } = idle;
+    const { build: _b, ...noBuild } = idle;
+    const { next: _n, ...noNext } = idle;
+    const broken: unknown[] = [
+      [],
+      noRun,
+      noBuild,
+      noNext,
+      { ...idle, next: "2099-01-01" },
+      { ...idle, run: { done: [], retrying: [], failed: [{ id: 1 }] } },
+      { ...idle, build: { trigger: true } },
+      { ...idle, build: { trigger: "true", buildId: "b", contentHash: "h", attempts: 1 } },
+    ];
+    for (const body of broken) {
+      const kv = fakeKv({ build: minutes(-1), drafts: minutes(30) });
+      const { impl, calls } = fakeFetch({ [TICK]: body });
+      await expect(tick({ ...env, CRON_MARKS: kv.store }, impl, AT)).rejects.toThrow("/internal/tick returned an unexpected response");
+      expect(calls.map((c) => c.url)).toEqual([TICK]);
+      expect(kv.marks()).toEqual({ build: minutes(-1).toISOString(), drafts: minutes(30).toISOString() });
+    }
+  });
+
+  it("still deploys when only the drafts or the workflow part is odd (they are for the log and the notice)", async () => {
+    const log = quiet();
+    const { impl } = fakeFetch({
+      [TICK]: { ...idle, drafts: { promoted: 1 }, workflow: { failed: [{}] }, build: { trigger: true, buildId: "b", contentHash: "h", attempts: 1 } },
+    });
+    const r = ran(await tick(env, impl));
+    expect(r).toMatchObject({ drafts: null, workflow: null, deployed: true });
+    expect(log).toHaveBeenCalledTimes(2);
+    log.mockRestore();
+  });
+
+  it("treats a next time that is not a string as no work left, as with an older API", async () => {
+    const kv = fakeKv({ build: minutes(-1) });
+    const { impl } = fakeFetch({ [TICK]: { ...idle, next: { ...NO_NEXT, build: 1, scheduled: { at: "x" } } } });
+    await tick({ ...env, CRON_MARKS: kv.store }, impl, AT);
+    expect(kv.marks()).toEqual({});
+  });
+
+  it("looks at the DB when a mark is JSON of another shape", async () => {
+    for (const value of ["null", "[]", "{}", '{"at":5}', '{"at":"soon"}']) {
+      const kv = fakeKv();
+      kv.data.set(CRON_MARK_KEYS.scheduled, value);
+      const { impl, calls } = fakeFetch({ [TICK]: idle });
+      await tick({ ...env, CRON_MARKS: kv.store }, impl, AT);
+      expect(calls.map((c) => c.url), value).toEqual([TICK]);
+    }
   });
 });

@@ -1,3 +1,5 @@
+import { isListOf, isRecord, isStrings, markTime } from "./json";
+
 /** Workers KV のバインディングのうち、ここで使う部分 */
 export type CronMarkStore = {
   get(key: string): Promise<string | null>;
@@ -70,6 +72,58 @@ type ApiTick = {
   next: Record<CronMarkKind, string | null>;
 };
 
+const isRunSummary = (v: unknown): v is RunSummary =>
+  isRecord(v) &&
+  isStrings(v.done) &&
+  isStrings(v.retrying) &&
+  isListOf(v.failed, (f): f is RunSummary["failed"][number] => isRecord(f) && typeof f.id === "string" && typeof f.error === "string" && typeof f.wikiName === "string");
+
+const isWorkflowSummary = (v: unknown): v is WorkflowSummary =>
+  isRecord(v) &&
+  isStrings(v.done) &&
+  isStrings(v.retrying) &&
+  isStrings(v.skipped) &&
+  isListOf(
+    v.failed,
+    (f): f is WorkflowSummary["failed"][number] =>
+      isRecord(f) && typeof f.id === "string" && typeof f.error === "string" && typeof f.wikiName === "string" && typeof f.pageTitle === "string",
+  );
+
+const isDraftsResult = (v: unknown): v is PromoteDraftsResult =>
+  isRecord(v) &&
+  isStrings(v.promoted) &&
+  typeof v.skipped === "number" &&
+  isListOf(v.failed, (f): f is PromoteDraftsResult["failed"][number] => isRecord(f) && typeof f.pageId === "string" && typeof f.error === "string");
+
+const isBuildDecision = (v: unknown): v is BuildDecision =>
+  isRecord(v) &&
+  (v.trigger === true
+    ? typeof v.buildId === "string" && typeof v.contentHash === "string" && typeof v.attempts === "number"
+    : v.trigger === false && typeof v.reason === "string");
+
+/**
+ * `/internal/tick` の応答を、使う前に確かめる。予約の結果・ビルドの判断・次の時刻が知らない形なら、API の失敗と同じに扱う
+ * （投げると、消した印が戻り、次の回にもう一度試す）。
+ * 下書きとワークフローの結果は、ログと通知に使うだけなので、そこだけが知らない形でも、公開の処理は止めない。
+ */
+function readApiTick(body: unknown): ApiTick {
+  if (!isRecord(body) || !isRunSummary(body.run) || !isBuildDecision(body.build) || !isRecord(body.next)) {
+    throw new Error("/internal/tick returned an unexpected response");
+  }
+  const { drafts, workflow, next } = body;
+  if (drafts !== null && !isDraftsResult(drafts)) console.error("/internal/tick: drafts is not in the expected shape");
+  if (workflow !== undefined && !isWorkflowSummary(workflow)) console.error("/internal/tick: workflow is not in the expected shape");
+  // 古い API の応答には無い種類がある。無ければ、残りが無いとして扱う
+  const at = (kind: CronMarkKind) => (typeof next[kind] === "string" ? next[kind] : null);
+  return {
+    drafts: isDraftsResult(drafts) ? drafts : null,
+    run: body.run,
+    workflow: isWorkflowSummary(workflow) ? workflow : undefined,
+    build: body.build,
+    next: { drafts: at("drafts"), scheduled: at("scheduled"), build: at("build"), workflow: at("workflow"), autoPublish: at("autoPublish") },
+  };
+}
+
 /** 同じビルドの起動がこの回数続けて失敗したら、一度だけ通知する（予約の再試行の回数と同じ） */
 export const DEPLOY_HOOK_NOTIFY_ATTEMPTS = 3;
 
@@ -111,14 +165,14 @@ export const isPeriodicCheck = (scheduledAt: Date) => scheduledAt.getUTCMinutes(
  * `scheduledAt` は、この回が予定されていた時刻（`event.scheduledTime`）。
  */
 export async function tick(env: Env, fetchImpl: typeof fetch = fetch, scheduledAt: Date = new Date()): Promise<TickResult> {
-  const call = async <T>(path: string, body?: unknown): Promise<T> => {
+  const call = async (path: string, body?: unknown): Promise<unknown> => {
     const res = await fetchImpl(new URL(path, env.API_ORIGIN), {
       method: "POST",
       headers: { authorization: `Bearer ${env.CRON_TOKEN}`, "content-type": "application/json" },
       body: JSON.stringify(body ?? {}),
     });
     if (!res.ok) throw new Error(`${path} failed: ${res.status}`);
-    return (await res.json()) as T;
+    return res.json();
   };
 
   const notify = async (text: string) => {
@@ -150,7 +204,7 @@ export async function tick(env: Env, fetchImpl: typeof fetch = fetch, scheduledA
 
   let result: ApiTick;
   try {
-    result = await call<ApiTick>("/internal/tick", { debounceSec: Number(env.BUILD_DEBOUNCE_SEC ?? 120) });
+    result = readApiTick(await call("/internal/tick", { debounceSec: Number(env.BUILD_DEBOUNCE_SEC ?? 120) }));
   } catch (err) {
     // DB を見られなかった。消した印を戻し、次の回にもう一度試す。
     // 6時間に1回の確認が失敗したときは、次の確認を6時間待たずに済むよう、印の無い種類にも印を置く
@@ -231,13 +285,7 @@ async function readMarks(store: CronMarkStore): Promise<{ marks: Record<CronMark
 
 /** 印の値を読む。読めない値が入っていたら、時刻が来ているものとして扱う（DB を見て書き直す） */
 function parseMark(value: string | null): number | null {
-  if (value === null) return null;
-  try {
-    const at = Date.parse((JSON.parse(value) as { at?: unknown }).at as string);
-    return Number.isNaN(at) ? 0 : at;
-  } catch {
-    return 0;
-  }
+  return value === null ? null : (markTime(value) ?? 0);
 }
 
 /** 印を書く（at が null なら消す）。KV の失敗で、この回の処理は止めない */

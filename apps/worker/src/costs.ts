@@ -1,7 +1,12 @@
+import { isListOf, isRecord } from "./json";
 import type { Env } from "./tick";
 
 /** `/internal/costs/collect` の応答。サービスごとの成否（失敗の理由は種類だけ） */
-export type CollectCostsResult = { results: { service: string; ok: boolean; error?: string }[] };
+export type CollectCostsResult = { results: ServiceResult[] };
+type ServiceResult = { service: string; ok: boolean; error?: string };
+
+const isServiceResult = (v: unknown): v is ServiceResult =>
+  isRecord(v) && typeof v.service === "string" && typeof v.ok === "boolean" && (v.error === undefined || typeof v.error === "string");
 
 /**
  * 1日1回、運用コスト（使用量）を取って控えるよう API に頼む（API の `/internal/costs/collect`。取りにいく先と決まりは API 側にある）。
@@ -15,9 +20,10 @@ export async function collectCosts(env: Env, fetchImpl: typeof fetch = fetch): P
       body: "{}",
     });
     if (!res.ok) throw new Error(`/internal/costs/collect failed: ${res.status}`);
-    const result = (await res.json()) as CollectCostsResult;
-    console.log(JSON.stringify({ costs: result.results }));
-    return result;
+    const body: unknown = await res.json();
+    if (!isRecord(body) || !isListOf(body.results, isServiceResult)) throw new Error("/internal/costs/collect returned an unexpected response");
+    console.log(JSON.stringify({ costs: body.results }));
+    return { results: body.results };
   } catch (err) {
     console.error("cost collection failed", err);
     return null;
