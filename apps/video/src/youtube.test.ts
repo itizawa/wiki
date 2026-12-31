@@ -97,3 +97,20 @@ describe("Routine", () => {
     expect(buildText("failure", { runId: "r1" })).toContain("動画失敗");
   });
 });
+
+describe("200 なのに、本文が知らない形", () => {
+  it("トークンや動画の ID が無いことを、そのまま言う（null.id のようなエラーにしない）", async () => {
+    for (const odd of [null, [], "x", {}, { access_token: 1, id: 1 }]) {
+      const f = vi.fn(async () => json(odd));
+      await expect(getAccessToken({ clientId: "c", clientSecret: "s", refreshToken: "r" }, f as never)).rejects.toThrow("アクセストークンが応答に無い");
+      let n = 0;
+      const g = vi.fn(async () => (++n === 1 ? new Response(null, { status: 200, headers: { location: "https://u.example/s" } }) : json(odd)));
+      await expect(uploadVideo({ accessToken: "at", video: new Uint8Array(1), title: "t", description: "" }, g as never)).rejects.toThrow("動画の ID が応答に無い");
+    }
+  });
+  it("Routine は呼べているので、セッションの URL が無いだけなら失敗にしない", async () => {
+    for (const odd of [null, [], {}, { claude_code_session_url: 1 }]) {
+      expect(await fireRoutine({ url: `${ROUTINE_URL_PREFIX}trig_01/fire`, token: "tok", text: "x" }, vi.fn(async () => json(odd)) as never)).toEqual({ sessionUrl: "" });
+    }
+  });
+});

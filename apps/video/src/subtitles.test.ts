@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { alignSentences, normalize, splitLongCue, srtTime, toSrt, wrapLines, type Word } from "./subtitles.ts";
+import { alignSentences, normalize, parseTranscript, splitLongCue, srtTime, toSrt, wrapLines, type Word } from "./subtitles.ts";
 
 /** 文字ごとに 0.1 秒、単語ごとの時刻にする */
 function wordsOf(parts: string[], start = 0): Word[] {
@@ -102,5 +102,18 @@ describe("字幕の整形", () => {
 
   it("wrapLines は指定の長さで折り返す", () => {
     expect(wrapLines("あいうえおかきくけこ", 4)).toBe("あいうえ\nおかきく\nけこ");
+  });
+});
+
+describe("parseTranscript", () => {
+  it("transcribe.py が書いた JSON から、単語を読む", () => {
+    const words = [{ text: "道の駅", start: 0, end: 0.5 }];
+    expect(parseTranscript(JSON.stringify({ duration: 1, words }))).toEqual(words);
+    expect(parseTranscript('{"duration":1,"words":[]}')).toEqual([]);
+  });
+  it("知らない形なら、そう言って止める（字幕の時刻が NaN のまま動画を作らない）", () => {
+    for (const odd of ["null", "[]", "{}", '{"words":{}}', '{"words":[{"text":"a","start":"0","end":1}]}', '{"words":[null]}']) {
+      expect(() => parseTranscript(odd)).toThrow("知らない形");
+    }
   });
 });

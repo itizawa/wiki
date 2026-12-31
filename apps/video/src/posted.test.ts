@@ -17,3 +17,14 @@ describe("投稿済みの印", () => {
     expect(() => openPosted(JSON.stringify(posted), "token")).toThrow(PostedError);
   });
 });
+
+describe("暗号は解けたが、中身が知らない形の印", () => {
+  it("URL が無いまま先へ進まず、読めない印として断る", () => {
+    for (const odd of [null, [], {}, { videoId: "abc" }, { videoId: "abc", videoUrl: 1 }]) {
+      expect(() => openPosted(sealPosted(odd as never, "token"), "token")).toThrow(PostedError);
+    }
+  });
+  it("塩や本文が文字列でない印も断る", () => {
+    for (const odd of ["null", "[]", '{"salt":1,"iv":1,"tag":1,"data":1}']) expect(() => openPosted(odd, "token")).toThrow(PostedError);
+  });
+});

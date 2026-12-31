@@ -7,6 +7,8 @@
  * - 審査（監査）を通していない API のプロジェクトから上げた動画は、非公開に固定される（`videos.insert` の説明）
  */
 
+import { isRecord } from "./json.ts";
+
 export type FetchLike = typeof fetch;
 
 export class YouTubeError extends Error {
@@ -47,8 +49,8 @@ export async function getAccessToken(
   });
   // 応答の本文は、秘密を含みうるので、メッセージに入れない
   if (!res.ok) throw new YouTubeError(`アクセストークンを取れなかった（${res.status}）。リフレッシュトークンが失効していないか確かめる`, res.status);
-  const body = (await res.json()) as { access_token?: unknown };
-  if (typeof body.access_token !== "string") throw new YouTubeError("アクセストークンが応答に無い");
+  const body: unknown = await res.json();
+  if (!isRecord(body) || typeof body.access_token !== "string") throw new YouTubeError("アクセストークンが応答に無い");
   return body.access_token;
 }
 
@@ -80,8 +82,8 @@ export async function uploadVideo(
     body: input.video,
   });
   if (!put.ok) throw new YouTubeError(`動画の送信に失敗した（${put.status}）`, put.status);
-  const body = (await put.json()) as { id?: unknown };
-  if (typeof body.id !== "string") throw new YouTubeError("動画の ID が応答に無い");
+  const body: unknown = await put.json();
+  if (!isRecord(body) || typeof body.id !== "string") throw new YouTubeError("動画の ID が応答に無い");
   return body.id;
 }
 
