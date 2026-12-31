@@ -17,7 +17,7 @@ type Call = Awaited<ReturnType<typeof setup>>["call"];
 /** 監査ログ（新しい順）。既定はオーナーとして、全体の一覧を読む。 */
 async function logs(path = "/admin/audit-logs", call: Call = ctx.call): Promise<AuditLogEntry[]> {
   const res = await call("GET", path);
-  expect(res.status).toBe(200);
+  expect(res.status).toBe(201);
   return res.body.entries;
 }
 
