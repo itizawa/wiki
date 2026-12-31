@@ -1,6 +1,8 @@
-import type { GoogleFailure } from "@wiki/shared";
+import { type GoogleFailure, isRecord } from "@wiki/shared";
 import { importPKCS8, SignJWT } from "jose";
+import { z } from "zod";
 import type { GoogleServiceAccount } from "../config";
+import { jsonOrNull, maybe } from "../externalJson";
 
 const TOKEN_URL = "https://oauth2.googleapis.com/token";
 const GA_API = "https://analyticsdata.googleapis.com/v1beta";
@@ -20,25 +22,36 @@ export type GaReportRequest = {
 };
 
 /** GA4 Data API の `RunReportResponse` のうち、使うもの。数は文字列で返る。数字が無い行は返らない */
-export type GaReport = {
-  rows?: { dimensionValues?: { value?: string }[]; metricValues?: { value?: string }[] }[];
-  metadata?: { timeZone?: string };
-};
+const gaValues = maybe(z.array(z.object({ value: maybe(z.string()) })));
+const gaReport = z.object({
+  rows: maybe(z.array(z.object({ dimensionValues: gaValues, metricValues: gaValues }))),
+  metadata: maybe(z.object({ timeZone: maybe(z.string()) })),
+});
+export type GaReport = z.output<typeof gaReport>;
+const gaReports = z.object({ reports: maybe(z.array(gaReport)) });
 
 /** Search Analytics の `query` の本文のうち、使うもの。日付は太平洋時間の `YYYY-MM-DD` */
 export type SearchAnalyticsRequest = { startDate: string; endDate: string; dimensions?: ("date" | "query" | "page")[]; rowLimit?: number };
 
-export type SearchAnalyticsRow = { keys?: string[]; clicks?: number; impressions?: number; ctr?: number; position?: number };
+/** Search Analytics の `query` の応答のうち、使うもの。数字が無ければ rows ごと無い */
+export const searchAnalyticsResponse = z.object({
+  rows: maybe(
+    z.array(z.object({ keys: maybe(z.array(z.string())), clicks: maybe(z.number()), impressions: maybe(z.number()), ctr: maybe(z.number()), position: maybe(z.number()) })),
+  ),
+});
+export type SearchAnalyticsRow = NonNullable<z.output<typeof searchAnalyticsResponse>["rows"]>[number];
 
 /** サーチコンソールのサイトマップ。errors と warnings は、数を文字列で返す */
-export type SearchConsoleSitemap = {
-  path?: string;
-  lastSubmitted?: string;
-  lastDownloaded?: string;
-  isPending?: boolean;
-  errors?: string | number;
-  warnings?: string | number;
-};
+const searchConsoleSitemap = z.object({
+  path: maybe(z.string()),
+  lastSubmitted: maybe(z.string()),
+  lastDownloaded: maybe(z.string()),
+  isPending: maybe(z.boolean()),
+  errors: maybe(z.union([z.string(), z.number()])),
+  warnings: maybe(z.union([z.string(), z.number()])),
+});
+export type SearchConsoleSitemap = z.output<typeof searchConsoleSitemap>;
+const searchConsoleSitemaps = z.object({ sitemap: maybe(z.array(searchConsoleSitemap)) });
 
 /**
  * Google Analytics とサーチコンソールの数字を、サービスアカウントで読む。テストでは差し替えられるようにインターフェース化している。
@@ -67,25 +80,20 @@ export class GoogleApiError extends Error {
   }
 }
 
-type GoogleErrorBody = {
-  error?: unknown;
-};
-
 /** Google のエラーの本文から、理由を表す語を集める（`error.status`、`details[].reason`、古い形の `errors[].reason`）。 */
-function errorReasons(body: GoogleErrorBody | null): string[] {
-  const error = body?.error;
+function errorReasons(body: unknown): string[] {
+  const error = isRecord(body) ? body.error : undefined;
   if (typeof error === "string") return [error];
-  if (!error || typeof error !== "object") return [];
-  const e = error as { status?: unknown; details?: unknown; errors?: unknown };
-  const list = (value: unknown) => (Array.isArray(value) ? value.map((v) => (v as { reason?: unknown } | null)?.reason) : []);
-  return [e.status, ...list(e.details), ...list(e.errors)].filter((v): v is string => typeof v === "string");
+  if (!isRecord(error)) return [];
+  const list = (value: unknown) => (Array.isArray(value) ? value.map((v: unknown) => (isRecord(v) ? v.reason : undefined)) : []);
+  return [error.status, ...list(error.details), ...list(error.errors)].filter((v) => typeof v === "string");
 }
 
 const QUOTA_REASONS = ["RESOURCE_EXHAUSTED", "RATE_LIMIT_EXCEEDED", "quotaExceeded", "rateLimitExceeded", "userRateLimitExceeded", "dailyLimitExceeded"];
 const DISABLED_REASONS = ["SERVICE_DISABLED", "accessNotConfigured"];
 
 /** HTTP のステータスと Google のエラーの本文から、失敗の種類を決める。 */
-export function googleFailure(status: number, body: GoogleErrorBody | null): GoogleFailure {
+export function googleFailure(status: number, body: unknown): GoogleFailure {
   const reasons = errorReasons(body);
   if (status === 429 || reasons.some((r) => QUOTA_REASONS.includes(r))) return "quota";
   if (reasons.some((r) => DISABLED_REASONS.includes(r))) return "api_disabled";
@@ -103,7 +111,7 @@ export function createGoogleReporting(opts: { account: GoogleServiceAccount; fet
   let pending: Promise<string> | null = null;
 
   /** 応答を待ち、失敗を GoogleApiError に直す。本文は、失敗の種類を決めるのにだけ使う */
-  async function send(url: string, init: RequestInit, failureOf: (status: number, body: GoogleErrorBody | null) => GoogleFailure): Promise<unknown> {
+  async function send(url: string, init: RequestInit, failureOf: (status: number, body: unknown) => GoogleFailure): Promise<unknown> {
     let res: Response;
     try {
       res = await doFetch(url, { ...init, signal: AbortSignal.timeout(TIMEOUT_MS) });
@@ -111,7 +119,7 @@ export function createGoogleReporting(opts: { account: GoogleServiceAccount; fet
       const name = (err as { name?: string } | null)?.name;
       throw new GoogleApiError(name === "TimeoutError" || name === "AbortError" ? "timeout" : "unavailable");
     }
-    const body = (await res.json().catch(() => null)) as GoogleErrorBody | null;
+    const body = await jsonOrNull(res);
     if (!res.ok) throw new GoogleApiError(failureOf(res.status, body), res.status);
     return body;
   }
@@ -143,7 +151,7 @@ export function createGoogleReporting(opts: { account: GoogleServiceAccount; fet
       // 鍵として読めない。元のエラーは、鍵の中身に触れることがあるので捨てる
       throw new GoogleApiError("auth");
     }
-    const body = (await send(
+    const body = await send(
       TOKEN_URL,
       {
         method: "POST",
@@ -152,15 +160,16 @@ export function createGoogleReporting(opts: { account: GoogleServiceAccount; fet
       },
       // 鍵を消した・サービスアカウントを無効にしたときは 400（invalid_grant）や 401 が返る
       (status) => (status >= 500 ? "unavailable" : status === 429 ? "quota" : "auth"),
-    )) as { access_token?: unknown; expires_in?: unknown } | null;
-    if (typeof body?.access_token !== "string") throw new GoogleApiError("auth");
+    );
+    if (!isRecord(body) || typeof body.access_token !== "string") throw new GoogleApiError("auth");
     cached = { token: body.access_token, expiresAt: now() + (typeof body.expires_in === "number" ? body.expires_in : 3600) * 1000 };
     return cached.token;
   }
 
-  async function call<T>(method: "GET" | "POST", url: string, body?: unknown): Promise<T> {
+  /** API を呼び、応答を `schema` で確かめて返す。知らない形の応答は、数字の無い応答と取り違えないよう失敗にする */
+  async function call<S extends z.ZodType>(schema: S, method: "GET" | "POST", url: string, body?: unknown): Promise<z.output<S>> {
     const token = await accessToken();
-    return (await send(
+    const answer = await send(
       url,
       {
         method,
@@ -168,7 +177,10 @@ export function createGoogleReporting(opts: { account: GoogleServiceAccount; fet
         body: body === undefined ? undefined : JSON.stringify(body),
       },
       googleFailure,
-    )) as T;
+    );
+    const parsed = schema.safeParse(answer);
+    if (!parsed.success) throw new GoogleApiError("unknown");
+    return parsed.data;
   }
 
   const site = (siteUrl: string) => `${SEARCH_CONSOLE_API}/sites/${encodeURIComponent(siteUrl)}`;
@@ -176,19 +188,16 @@ export function createGoogleReporting(opts: { account: GoogleServiceAccount; fet
   return {
     serviceAccountEmail: opts.account.clientEmail,
     async runReports(propertyId, requests) {
-      const body = await call<{ reports?: GaReport[] } | null>("POST", `${GA_API}/properties/${encodeURIComponent(propertyId)}:batchRunReports`, { requests });
-      const reports = body?.reports ?? [];
+      const { reports = [] } = await call(gaReports, "POST", `${GA_API}/properties/${encodeURIComponent(propertyId)}:batchRunReports`, { requests });
       // 行が1つも無い報告は、空のものとして返る。数が合わないのは、知らない形の応答
       if (reports.length !== requests.length) throw new GoogleApiError("unknown");
       return reports;
     },
     async searchAnalytics(siteUrl, request) {
-      const body = await call<{ rows?: SearchAnalyticsRow[] } | null>("POST", `${site(siteUrl)}/searchAnalytics/query`, request);
-      return body?.rows ?? [];
+      return (await call(searchAnalyticsResponse, "POST", `${site(siteUrl)}/searchAnalytics/query`, request)).rows ?? [];
     },
     async listSitemaps(siteUrl) {
-      const body = await call<{ sitemap?: SearchConsoleSitemap[] } | null>("GET", `${site(siteUrl)}/sitemaps`);
-      return body?.sitemap ?? [];
+      return (await call(searchConsoleSitemaps, "GET", `${site(siteUrl)}/sitemaps`)).sitemap ?? [];
     },
   };
 }

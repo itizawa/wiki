@@ -1,4 +1,4 @@
-import { isRoutineUrl, ROUTINE_FAILURE_MESSAGES, type RoutineFailureReason, type RoutineFireFailure, type RoutineFireResult } from "@wiki/shared";
+import { isRecord, isRoutineUrl, ROUTINE_FAILURE_MESSAGES, type RoutineFailureReason, type RoutineFireFailure, type RoutineFireResult } from "@wiki/shared";
 
 /** Routine を呼ぶときの待ち時間の上限。呼び出し先がハングしても、実行全体を止めない */
 export const ROUTINE_TIMEOUT_MS = 10_000;
@@ -80,7 +80,8 @@ export async function fireRoutine(
 
 async function readSession(res: Response): Promise<RoutineFireResult> {
   try {
-    const body = (await res.json()) as { claude_code_session_id?: unknown; claude_code_session_url?: unknown };
+    const body: unknown = await res.json();
+    if (!isRecord(body)) return fail("bad_response", { status: 200 });
     const { claude_code_session_id: id, claude_code_session_url: url } = body;
     if (typeof id !== "string" || typeof url !== "string" || !/^https:\/\//.test(url)) return fail("bad_response", { status: 200 });
     return { ok: true, sessionId: id, sessionUrl: url };

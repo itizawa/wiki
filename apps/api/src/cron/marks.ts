@@ -1,3 +1,4 @@
+import { isRecord } from "@wiki/shared";
 import { AsyncLocalStorage } from "node:async_hooks";
 
 /**
@@ -33,7 +34,9 @@ export type CronMarkStore = {
 export function parseCronMark(value: string | null): number | null {
   if (!value) return null;
   try {
-    const at = Date.parse((JSON.parse(value) as { at?: unknown }).at as string);
+    const mark: unknown = JSON.parse(value);
+    if (!isRecord(mark) || typeof mark.at !== "string") return null;
+    const at = Date.parse(mark.at);
     return Number.isNaN(at) ? null : at;
   } catch {
     return null;

@@ -1,4 +1,6 @@
 import type { CostFailure, CostUsage } from "@wiki/shared";
+import { z } from "zod";
+import { jsonOrNull, maybe } from "../externalJson";
 
 const NEON_API = "https://console.neon.tech/api/v2";
 /** Neon からこの時間のうちに応答が無ければ、あきらめる */
@@ -37,10 +39,27 @@ export function neonFailure(status: number): CostFailure {
   return "unknown";
 }
 
-type NeonConsumption = {
-  projects?: { project_id?: string; periods?: { consumption?: { timeframe_start?: string; metrics?: { metric_name?: string; value?: number }[] }[] }[] }[];
-  pagination?: { cursor?: string };
-};
+/**
+ * 消費量 API の応答のうち、使うもの。プロジェクトが無くても `projects` は返る（空の配列か null）ので、項目ごと無いのは知らない形の応答。
+ * 指標（metrics）は種類が多いので、知らないもの・数字でないものは読み飛ばす
+ */
+const neonConsumption = z.object({
+  projects: z
+    .array(
+      z.object({
+        periods: maybe(
+          z.array(
+            z.object({
+              consumption: maybe(z.array(z.object({ timeframe_start: maybe(z.string()), metrics: maybe(z.array(z.object({ metric_name: z.unknown().optional(), value: z.unknown().optional() }))) }))),
+            }),
+          ),
+        ),
+      }),
+    )
+    .nullable(),
+  pagination: maybe(z.object({ cursor: maybe(z.string()) })),
+});
+type NeonConsumption = z.output<typeof neonConsumption>;
 
 /**
  * Neon の消費量 API（`GET /consumption_history/v2/projects`、月ごと）で、組織のすべてのプロジェクトの使用量を足し合わせて読む。
@@ -67,9 +86,9 @@ export function createNeonSource(opts: { apiKey: string; orgId: string; metrics:
       throw new CostApiError(name === "TimeoutError" || name === "AbortError" ? "timeout" : "unavailable");
     }
     if (!res.ok) throw new CostApiError(neonFailure(res.status), res.status);
-    const body = (await res.json().catch(() => null)) as NeonConsumption | null;
-    if (!body || typeof body !== "object") throw new CostApiError("unknown", res.status);
-    return body;
+    const parsed = neonConsumption.safeParse(await jsonOrNull(res));
+    if (!parsed.success) throw new CostApiError("unknown", res.status);
+    return parsed.data;
   }
 
   return {

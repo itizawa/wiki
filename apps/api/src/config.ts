@@ -1,3 +1,4 @@
+import { isRecord } from "@wiki/shared";
 import type { JWK } from "jose";
 import { BLUESKY_SCOPE, parseBlueskyClientKey } from "./sns/bluesky-client";
 
@@ -63,7 +64,8 @@ export type AppConfig = {
 export function parseServiceAccount(json: string | undefined): AppConfig["googleServiceAccount"] {
   if (!json || json.trim() === "") return null;
   try {
-    const key = JSON.parse(json) as { client_email?: unknown; private_key?: unknown };
+    const key: unknown = JSON.parse(json);
+    if (!isRecord(key)) return "invalid";
     if (typeof key.client_email !== "string" || !key.client_email.includes("@")) return "invalid";
     if (typeof key.private_key !== "string" || !key.private_key.includes("PRIVATE KEY")) return "invalid";
     return { clientEmail: key.client_email, privateKey: key.private_key };

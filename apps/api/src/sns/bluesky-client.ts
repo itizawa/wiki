@@ -1,4 +1,6 @@
+import { isRecord } from "@wiki/shared";
 import { calculateJwkThumbprint, exportJWK, generateKeyPair, importJWK, SignJWT, type JWK } from "jose";
+import { jsonOrNull } from "../externalJson";
 import { SnsApiError, type SnsErrorKind } from "./provider";
 
 /**
@@ -72,7 +74,6 @@ export async function generateDpopKey(): Promise<string> {
 
 const publicJwk = ({ kty, crv, x, y }: JWK): JWK => ({ kty, crv, x, y });
 const randomId = () => Buffer.from(crypto.getRandomValues(new Uint8Array(16))).toString("base64url");
-const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 
 /**
  * 外から引いた URL（DID ドキュメントの PDS・認可サーバー）を確かめる。https で、IP アドレスや localhost でないものだけを使い、
@@ -106,25 +107,18 @@ export function linkFacets(text: string): Record<string, unknown>[] {
 
 /** 失敗の応答から、短い説明だけを取り出す（`message`・`error_description`・`error` のどれか）。 */
 async function detailOf(res: Response): Promise<string | null> {
-  try {
-    const body = (await res.clone().json()) as Record<string, unknown>;
-    const text = [body.message, body.error_description, body.error].find((v) => typeof v === "string" && v !== "");
-    return typeof text === "string" ? text.slice(0, 300) : null;
-  } catch {
-    return null;
-  }
+  const body = await jsonOrNull(res.clone());
+  if (!isRecord(body)) return null;
+  const text = [body.message, body.error_description, body.error].find((v) => typeof v === "string" && v !== "");
+  return typeof text === "string" ? text.slice(0, 300) : null;
 }
 
 /** DPoP の nonce を求められたか（認可サーバーは 400 の `use_dpop_nonce`、PDS は 401 の `WWW-Authenticate`）。 */
 async function asksForNonce(res: Response): Promise<boolean> {
   if (res.status !== 400 && res.status !== 401) return false;
   if (res.headers.get("www-authenticate")?.includes("use_dpop_nonce")) return true;
-  try {
-    const body = (await res.clone().json()) as { error?: unknown };
-    return body.error === "use_dpop_nonce";
-  } catch {
-    return false;
-  }
+  const body = await jsonOrNull(res.clone());
+  return isRecord(body) && body.error === "use_dpop_nonce";
 }
 
 type Endpoints = { issuer: string; par: string; authorization: string; token: string; revocation: string | null };
@@ -151,17 +145,15 @@ export function createBlueskyClient(opts: BlueskyClientOptions): BlueskyClient {
   async function getJson(url: string, notFound: SnsErrorKind = "unavailable"): Promise<Record<string, unknown>> {
     const res = await send(url, { headers: { accept: "application/json" } });
     if (!res.ok) throw new BlueskyApiError(res.status === 400 || res.status === 404 ? notFound : res.status === 429 ? "rate_limited" : "unavailable", res.status, await detailOf(res));
-    try {
-      const body = await res.json();
-      if (isRecord(body)) return body;
-    } catch {
-      // 下で投げる
-    }
+    const body = await jsonOrNull(res);
+    if (isRecord(body)) return body;
     throw new BlueskyApiError("unavailable", res.status);
   }
 
   async function dpopProof(dpopKey: string, method: string, url: string, accessToken?: string): Promise<string> {
-    const jwk = JSON.parse(dpopKey) as JWK;
+    const jwk = parseEcPrivateKey(dpopKey);
+    // 鍵が読めなければ、結びついたトークンも使えない。連携し直すと、鍵ごと作り直される
+    if (!jwk) throw new BlueskyApiError("unauthorized", null, "dpop key is not readable");
     const target = new URL(url);
     const htu = `${target.origin}${target.pathname}`;
     const nonce = nonces.get(target.origin);
@@ -222,7 +214,8 @@ export function createBlueskyClient(opts: BlueskyClientOptions): BlueskyClient {
   }
 
   async function tokens(res: Response): Promise<BlueskyTokens> {
-    const body = (await res.json()) as Record<string, unknown>;
+    const body = await jsonOrNull(res);
+    if (!isRecord(body)) throw new BlueskyApiError("unavailable", res.status);
     const { access_token, refresh_token, token_type, expires_in, scope, sub } = body;
     if (typeof access_token !== "string" || access_token === "" || typeof sub !== "string" || !sub.startsWith("did:")) throw new BlueskyApiError("unavailable", res.status);
     // DPoP に結びついていないトークンや、atproto の権限が無いトークンは使わない
@@ -290,10 +283,10 @@ export function createBlueskyClient(opts: BlueskyClientOptions): BlueskyClient {
         dpopKey,
         false,
       );
-      const { request_uri } = (await res.json()) as { request_uri?: unknown };
-      if (typeof request_uri !== "string") throw new BlueskyApiError("unavailable", res.status);
+      const body = await jsonOrNull(res);
+      if (!isRecord(body) || typeof body.request_uri !== "string") throw new BlueskyApiError("unavailable", res.status);
       const url = new URL(ep.authorization);
-      url.search = new URLSearchParams({ client_id: opts.clientId, request_uri }).toString();
+      url.search = new URLSearchParams({ client_id: opts.clientId, request_uri: body.request_uri }).toString();
       return url.toString();
     },
 
@@ -335,7 +328,8 @@ export function createBlueskyClient(opts: BlueskyClientOptions): BlueskyClient {
         const kind: SnsErrorKind = res.status === 401 ? "unauthorized" : res.status === 400 || res.status === 403 ? "forbidden" : res.status === 429 ? "rate_limited" : "unavailable";
         throw new BlueskyApiError(kind, res.status, await detailOf(res));
       }
-      const { uri } = (await res.json()) as { uri?: unknown };
+      const body: unknown = await res.json();
+      const uri = isRecord(body) ? body.uri : undefined;
       if (typeof uri !== "string" || !uri.startsWith("at://")) throw new BlueskyApiError("unavailable", res.status);
       return { uri };
     },
@@ -360,14 +354,20 @@ export function createBlueskyClient(opts: BlueskyClientOptions): BlueskyClient {
   };
 }
 
-/** `BLUESKY_CLIENT_KEY`（ES256 の秘密鍵の JWK の JSON）を読む。読めなければ null（中身はログに出さない）。 */
-export function parseBlueskyClientKey(json: string | undefined): JWK | null {
-  if (!json || json.trim() === "") return null;
+/** ES256 の秘密鍵の JWK の JSON を読む。読めなければ null */
+function parseEcPrivateKey(json: string): JWK | null {
   try {
-    const jwk = JSON.parse(json) as JWK;
-    if (jwk.kty !== "EC" || jwk.crv !== "P-256" || typeof jwk.d !== "string" || typeof jwk.x !== "string" || typeof jwk.y !== "string") return null;
-    return { kty: jwk.kty, crv: jwk.crv, x: jwk.x, y: jwk.y, d: jwk.d };
+    const jwk: unknown = JSON.parse(json);
+    if (!isRecord(jwk)) return null;
+    const { kty, crv, x, y, d } = jwk;
+    if (kty !== "EC" || crv !== "P-256" || typeof d !== "string" || typeof x !== "string" || typeof y !== "string") return null;
+    return { kty, crv, x, y, d };
   } catch {
     return null;
   }
+}
+
+/** `BLUESKY_CLIENT_KEY`（ES256 の秘密鍵の JWK の JSON）を読む。読めなければ null（中身はログに出さない）。 */
+export function parseBlueskyClientKey(json: string | undefined): JWK | null {
+  return json && json.trim() !== "" ? parseEcPrivateKey(json) : null;
 }

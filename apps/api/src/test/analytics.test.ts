@@ -457,6 +457,22 @@ describe("analytics: reading the numbers from Google", () => {
     expect(changed.ga).toEqual({ status: "error", data: null, fetchedAt: null, error: "quota", propertyId: "987654321" });
   });
 
+  it("keeps the last numbers, instead of overwriting them with zeros, when Google answers 200 in a shape it does not know", async () => {
+    const google = fakeGoogle();
+    ctx = await setup({ reporting: google.reporting });
+    await setProperty();
+    const first = (await ctx.call("GET", `${W}/analytics`)).body;
+    await age(2 * HOUR);
+    google.ga = () => new Response("<html>maintenance</html>", { status: 200 });
+    google.sc = () => new Response("<html>maintenance</html>", { status: 200 });
+
+    const stale = (await ctx.call("GET", `${W}/analytics`)).body;
+    for (const source of ["ga", "searchConsole"] as const) {
+      expect(stale[source]).toMatchObject({ status: "error", error: "unknown" });
+      expect(stale[source].data.totals).toEqual(first[source].data.totals);
+    }
+  });
+
   it("shows only the sitemap as missing when just that request fails", async () => {
     const google = fakeGoogle();
     ctx = await setup({ reporting: google.reporting });
