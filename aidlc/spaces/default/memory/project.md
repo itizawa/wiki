@@ -41,7 +41,7 @@
 ## Testing Posture
 
 - 単体・結合テストは各パッケージの Vitest（`apps/video` だけ `node --test`）。API のテストは PGlite で動き、PostgreSQL は要らない
-- 変更を入れる前と後に `pnpm typecheck` と `pnpm test` を通す。触ったパッケージだけなら `pnpm --filter <name> test`
+- 変更を入れる前と後に `pnpm lint`・`pnpm typecheck`・`pnpm test` を通す。触ったパッケージだけなら `pnpm --filter <name> test`
 - 管理画面の操作の流れを変えたら、`apps/e2e`（Playwright）のテストを足すか直す
 - 公開サイト（`apps/site`）を変えたら `pnpm --filter @wiki/site build:sample` で限定公開の漏れなどの検査を通す
 - テストを飛ばす・消す・無効にして通すことはしない

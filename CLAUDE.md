@@ -1,6 +1,11 @@
 # wiki
 
-使い方は[マニュアル](https://docs.hatchery-works.com/)にある。`README.md` は概要と画面の紹介だけ。構成・デプロイ・ローカル開発の手順は `docs/operations.md` にある。以前の詳しい仕様は、削る前の README（`git show 82787ba:README.md`）で読める。
+使い方は[マニュアル](https://docs.hatchery-works.com/)にある。`README.md` は概要と画面の紹介だけ。構成・デプロイ・ローカル開発の手順は `docs/operations.md` にある。以前の詳しい仕様は、削る前の README（`git show 82787ba:README.md`。浅いクローンでは先に `git fetch --unshallow`）で読める。
+
+## 確かめ方
+
+- `pnpm lint`・`pnpm typecheck`・`pnpm test` が通る（PR の CI と同じ。PostgreSQL は要らない）。触ったパッケージだけなら `pnpm --filter <name> test`
+- 公開サイト（`apps/site`）を変えたら、`pnpm --filter @wiki/site build:sample` も通す（限定公開の漏れなどを検査する）
 
 ## プルリクエスト
 

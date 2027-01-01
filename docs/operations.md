@@ -406,7 +406,7 @@ claude                                    # このリポジトリで Claude Code
 - **このプロジェクトの決まり**は `aidlc/spaces/default/memory/project.md` に書いてある（日本語で進める、PR に画面のスクリーンショットを載せる、一覧は `DataList` で作る、など。元は `CLAUDE.md` とこの README）。Unit（実装の単位）はパッケージごとに分け、`packages/shared` を api・admin・site の契約として先に作る（同じファイルの「Unit の分け方」）。決まりを変えたら、こちらも直す。`team.md` は、最初のワークフローの Practices Discovery（チームのやり方の確認）で埋まる
 - **コミットするもの**：`.claude/`（AI-DLC の道具・エージェント・フック・`settings.json`）と `aidlc/`（ルールと、作業ごとの記録）。一人ひとりの設定（`.claude/settings.local.json`、`aidlc.settings.local.json`）と作業中の一時ファイルは `.gitignore` の「AI-DLC: local working files」の節で外してある
 - `.claude/` と `aidlc/` だけを変えた PR では、CI もデプロイも動かない（`ci.yml` `deploy.yml` の `paths-ignore`、`scripts/ci-scope.sh`）
-- `.claude/` の AI-DLC のファイルは手で直さない（作業中は AI-DLC のフックが書き換えを止める）。版を上げるときは、`aidlc update` のあと `aidlc config --harness claude` を流し、変わったファイルをコミットする（[Install and Lifecycle](https://github.com/awslabs/aidlc-workflows/blob/main/docs/guide/18-install-and-lifecycle.md)）。`aidlc/spaces/default/memory/project.md` と `team.md` は上書きされない
+- `.claude/` の AI-DLC のファイルは手で直さない（作業中は AI-DLC のフックが書き換えを止める）。版を上げるときは、`aidlc update` のあと `aidlc config --harness claude` を流し、変わったファイルをコミットする（[Install and Lifecycle](https://github.com/awslabs/aidlc-workflows/blob/main/docs/guide/18-install-and-lifecycle.md)）。`aidlc/spaces/default/memory/project.md` と `team.md` は上書きされない。例外は `settings.json` の `claudeMdExcludes` で、AI-DLC の説明書（`.claude/CLAUDE.md`、23KB）がふだんの会話でも毎回読み込まれるのを外すために足した（クローン先のフォルダ名が `wiki` のときだけ効く）
 - MCP サーバー：AI-DLC が用意している MCP サーバー（context7 と AWS 向けの4つ）は入れていない（`.mcp.json` は wiki の MCP だけのまま）。このプロジェクトは AWS を使わない
 
 ## アクセス解析
