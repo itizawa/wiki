@@ -27,6 +27,11 @@ const caught = (p: Promise<unknown>): Promise<unknown> =>
     },
     (e: unknown) => e,
   );
+/**
+ * 同時に始めた処理の失敗を、まとめて受け取る。始めた順に1つずつ待つと、あとの処理が、待ち始める前に失敗したときに
+ * 「受け取り手の無い失敗」（unhandled rejection）になり、テストが全部通っていても vitest が落ちる
+ */
+const allCaught = (ps: Promise<unknown>[]): Promise<unknown[]> => Promise.all(ps.map(caught));
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -50,8 +55,7 @@ describe("Google Analytics・Search Console（サービスアカウント）", (
   it("知らない形の応答は、空の数字と取り違えずに失敗にする", async () => {
     for (const make of [...ODD.map((b) => () => json(b)), () => new Response("<html>", { status: 200 }), () => json({ rows: {}, sitemap: {}, reports: {} }), () => json({ rows: [1], sitemap: [1], reports: [1] })]) {
       const r = reporting(make);
-      for (const p of [r.searchAnalytics("https://a.test/", { startDate: "a", endDate: "b" }), r.listSitemaps("https://a.test/"), r.runReports("1", REQUEST)]) {
-        const err = await caught(p);
+      for (const err of await allCaught([r.searchAnalytics("https://a.test/", { startDate: "a", endDate: "b" }), r.listSitemaps("https://a.test/"), r.runReports("1", REQUEST)])) {
         expect(err).toBeInstanceOf(GoogleApiError);
         expect(err).toMatchObject({ reason: "unknown" });
       }
@@ -90,8 +94,7 @@ describe("Google 連携（OAuth）", () => {
     const odd = { rows: [{ keys: "x", dimensionValues: {} }], siteEntry: {}, accountSummaries: [{ propertySummaries: "x" }] };
     for (const make of [...ODD.map((b) => () => json(b)), () => new Response("<html>", { status: 200 }), () => json(odd)]) {
       const c = client(make);
-      for (const p of [c.searchAnalytics("t", "s", GSC), c.listSearchConsoleSites("t"), c.listGaProperties("t"), c.runReport("t", "1", GA)]) {
-        const err = await caught(p);
+      for (const err of await allCaught([c.searchAnalytics("t", "s", GSC), c.listSearchConsoleSites("t"), c.listGaProperties("t"), c.runReport("t", "1", GA)])) {
         expect(err).toBeInstanceOf(GoogleDataError);
         expect(err).toMatchObject({ reason: "unknown" });
       }
@@ -145,8 +148,7 @@ describe("X", () => {
   it("200 の本文が知らない形なら、X の失敗として返す", async () => {
     for (const body of [...ODD, {}, { data: null }, { data: [] }, { data: { id: 1 } }]) {
       const c = client(() => json(body));
-      for (const p of [c.exchangeCode({ code: "c", codeVerifier: "v" }), c.me("t"), c.createPost("t", "x")]) {
-        const err = await caught(p);
+      for (const err of await allCaught([c.exchangeCode({ code: "c", codeVerifier: "v" }), c.me("t"), c.createPost("t", "x")])) {
         expect(err).toBeInstanceOf(XApiError);
         expect(err).toMatchObject({ kind: "unavailable", status: 200 });
       }
@@ -176,12 +178,11 @@ describe("Bluesky", () => {
     const partial = [{}, { request_uri: 1, uri: 1 }, { access_token: "a", sub: 1, token_type: "DPoP", scope: BLUESKY_SCOPE }];
     for (const body of [...ODD, ...partial]) {
       const c = client(() => json(body));
-      for (const p of [
+      for (const err of await allCaught([
         c.authorize({ issuer: AS, loginHint: "h", state: "s", codeChallenge: "c", dpopKey }),
         c.exchangeCode({ issuer: AS, code: "c", codeVerifier: "v", dpopKey }),
         c.createPost({ pdsUrl: AS, accessToken: "t", dpopKey, did: "did:plc:x", text: "x" }),
-      ]) {
-        const err = await caught(p);
+      ])) {
         expect(err).toBeInstanceOf(BlueskyApiError);
         expect(err).toMatchObject({ kind: "unavailable", status: 200 });
       }

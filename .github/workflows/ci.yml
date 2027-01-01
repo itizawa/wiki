@@ -23,19 +23,20 @@ permissions:
   contents: read
 
 jobs:
-  # 確かめるパッケージを決める。下のジョブ（check・api-test・e2e）はこの結果を見て、並んで走る。
-  # ci-scope.sh は pnpm install の前でも動く（pnpm がワークスペースの package.json を読むだけ）ので、依存は入れない
-  scope:
-    # Draft の PR では動かさない（これを needs にしているほかのジョブも動かない）。PR 以外（デプロイの前の確認）は常に動かす
+  # どのジョブも、まず確かめるパッケージを決めてから（.github/actions/ci-scope）、自分の分を確かめる。
+  # 決めるだけのジョブを先に走らせて待つことはしない（その待ちが、すべての PR に乗るため）。
+  # 影響の無いジョブも始まるが、決めたところで終わる（10秒ほど）。
+  # Draft の PR では、どのジョブも動かさない。PR 以外（デプロイの前の確認）は常に動かす。
+  # PR に push し直したら、前の実行は止める。PR 以外は止めない。
+  # concurrency はジョブごとに別のグループにする（同じグループにすると、同じ実行のジョブどうしが止め合う）
+
+  # lint、型チェック、API 以外のテスト、管理画面のビルド、公開サイトのビルド検査。
+  # API のテストは、ほかの全部を合わせたより長い（1台で4〜5分）ので、別のジョブ（api-test）に分けて並べる
+  check:
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-latest
-    outputs:
-      filter: ${{ steps.scope.outputs.filter }}
-      affected: ${{ steps.scope.outputs.affected }}
-    # PR に push し直したら、前の実行は止める。PR 以外（デプロイの前の確認）は止めない。
-    # ジョブごとに別のグループにする（同じグループにすると、同じ実行のジョブどうしが止め合う）
     concurrency:
-      group: ci-scope-${{ github.event.pull_request.number || github.run_id }}
+      group: ci-${{ github.event.pull_request.number || github.run_id }}
       cancel-in-progress: true
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -48,35 +49,9 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
-      # PR では、変更したパッケージと、それに依存するパッケージだけを確かめる。
-      # apps/ と packages/ の外（pnpm-lock.yaml、tsconfig.base.json、ワークフローなど）を変えたときと、PR 以外では全部を確かめる（scripts/ci-scope.sh）
-      - name: Decide what to check
-        id: scope
-        env:
-          BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || '' }}
-        run: |
-          scope=$(scripts/ci-scope.sh "$BASE")
-          echo "$scope" >> "$GITHUB_OUTPUT"
-          echo "$scope"
-
-  # lint、型チェック、API 以外のテスト、管理画面のビルド、公開サイトのビルド検査。
-  # API のテストは、ほかの全部を合わせたより長い（1台で4〜5分）ので、別のジョブ（api-test）に分けて並べる
-  check:
-    needs: scope
-    runs-on: ubuntu-latest
-    concurrency:
-      group: ci-${{ github.event.pull_request.number || github.run_id }}
-      cancel-in-progress: true
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          # 絞り込み（scope の filter）がマージ先との差分を見るので、scope と同じだけ履歴を取る
-          fetch-depth: ${{ github.event_name != 'pull_request' && 1 || 0 }}
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version-file: .nvmrc
           cache: pnpm
+      - id: scope
+        uses: ./.github/actions/ci-scope
       - run: pnpm install --frozen-lockfile
       # 本番の依存（dev 依存は見ない）に、深刻度 high 以上の既知の脆弱性があれば落とす。
       # デプロイの前の確認では走らせない（変更と関係なく新しい脆弱性が公開されて、デプロイが止まらないように）。
@@ -88,17 +63,17 @@ jobs:
       - if: github.event_name == 'pull_request' || inputs.verify
         run: pnpm lint
       - if: github.event_name == 'pull_request' || inputs.verify
-        run: pnpm ${{ needs.scope.outputs.filter }} typecheck
+        run: pnpm ${{ steps.scope.outputs.filter }} typecheck
       # API のテストは api-test で流す。ルート（wiki）の test は `pnpm -r test` なので、絞り込みを足すときはルートも外す（外さないと API のテストまで流れる）
       - if: github.event_name == 'pull_request' || inputs.verify
-        run: pnpm ${{ needs.scope.outputs.filter }} --filter='!wiki' --filter='!@wiki/api' test
-      - if: contains(needs.scope.outputs.affected, '@wiki/admin')
+        run: pnpm ${{ steps.scope.outputs.filter }} --filter='!wiki' --filter='!@wiki/api' test
+      - if: contains(steps.scope.outputs.affected, '@wiki/admin')
         run: pnpm --filter @wiki/admin build
       # ビルドした管理画面を、デプロイのジョブ（deploy.yml）へ渡す。デプロイの前の確認は全部を確かめるので、必ずここを通る。
       # PR では渡す先が無い（E2E は自分でビルドする）ので残さない。
       # ビルドに渡す環境変数は無い（vite.config.ts の API_ORIGIN は `pnpm dev` のプロキシ用）ので、どこでビルドしても同じものになる。
       # 環境変数でビルドの中身を変えるようにしたら、deploy.yml から呼ぶときと e2e でビルドするときにも同じ値を渡す
-      - if: contains(needs.scope.outputs.affected, '@wiki/admin') && github.event_name != 'pull_request'
+      - if: contains(steps.scope.outputs.affected, '@wiki/admin') && github.event_name != 'pull_request'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: admin-dist
@@ -111,21 +86,20 @@ jobs:
       # main でビルドしたものは、コミットの SHA を付けて Actions のキャッシュにも残す。管理画面を変えていない PR の E2E が、ビルドせずに使う（下の e2e）。
       # main のキャッシュは、main へ向けた PR から読める。7日使われなければ消え、リポジトリ全体で 10GB を超えると古いものから消える（1つ 3MB ほど）。
       # path は取り出す側（e2e）と同じ文字列にする（違うとキャッシュの版が変わり、見つからない）
-      - if: contains(needs.scope.outputs.affected, '@wiki/admin') && github.event_name == 'push' && github.ref == 'refs/heads/main'
+      - if: contains(steps.scope.outputs.affected, '@wiki/admin') && github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: apps/admin/dist
           key: admin-dist-${{ github.sha }}
       # サンプルのマニフェストで公開サイトをビルドし、限定公開の漏れ等を検査する
-      - if: contains(needs.scope.outputs.affected, '@wiki/site') && (github.event_name == 'pull_request' || inputs.verify)
+      - if: contains(steps.scope.outputs.affected, '@wiki/site') && (github.event_name == 'pull_request' || inputs.verify)
         run: pnpm --filter @wiki/site build:sample
 
   # API のテスト。どのテストも PGlite を立ててから始まり、1台（4コア）では4〜5分かかるので、テストファイルを4台に分けて流す（vitest の --shard）。
   # 台数を変えるときは matrix の shard だけを変える（分母は strategy.job-total なので、書き忘れて流れないファイルが出ることは無い）。
   # 落ちたときは、落ちた側のジョブ（api-test (1/4) など）のログに、そのファイルの結果が出る
   api-test:
-    needs: scope
-    if: (github.event_name == 'pull_request' || inputs.verify) && contains(needs.scope.outputs.affected, '@wiki/api')
+    if: github.event_name == 'pull_request' && !github.event.pull_request.draft || github.event_name != 'pull_request' && inputs.verify
     runs-on: ubuntu-latest
     strategy:
       # どれかが落ちても、ほかは最後まで流す（どのテストが落ちたかを一度に見られるように）
@@ -138,20 +112,28 @@ jobs:
       cancel-in-progress: true
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: ${{ github.event_name != 'pull_request' && 1 || 0 }}
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      - id: scope
+        uses: ./.github/actions/ci-scope
+      - if: "!contains(steps.scope.outputs.affected, '@wiki/api')"
+        run: echo "API に影響する変更が無いので、API のテストは流さない" >> "$GITHUB_STEP_SUMMARY"
+      - if: contains(steps.scope.outputs.affected, '@wiki/api')
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
           cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm --filter @wiki/api exec vitest run --shard=${{ matrix.shard }}/${{ strategy.job-total }}
+      - if: contains(steps.scope.outputs.affected, '@wiki/api')
+        run: pnpm install --frozen-lockfile
+      - if: contains(steps.scope.outputs.affected, '@wiki/api')
+        run: pnpm --filter @wiki/api exec vitest run --shard=${{ matrix.shard }}/${{ strategy.job-total }}
 
   # 管理画面と API を、本番と同じ1つの Worker（wrangler dev）で立て、ブラウザで操作して確かめる（apps/e2e）。
-  # PR で、管理画面か API に影響する変更（@wiki/e2e が確かめる対象になる変更。e2e は両方に依存している）のときだけ。デプロイの前の確認では走らせない。
+  # PR で、管理画面か API に影響する変更（@wiki/e2e が確かめる対象になる変更。e2e は両方に依存している）のときだけ操作まで進む。デプロイの前の確認では走らせない。
   # check・api-test の終わりを待たずに、並んで走る（管理画面はここでビルドするか、main のものを使う）
   e2e:
-    needs: scope
-    if: github.event_name == 'pull_request' && contains(needs.scope.outputs.affected, '@wiki/e2e')
+    if: github.event_name == 'pull_request' && !github.event.pull_request.draft
     runs-on: ubuntu-latest
     concurrency:
       group: e2e-${{ github.event.pull_request.number }}
@@ -165,26 +147,33 @@ jobs:
         with:
           # main のビルドを探すのに、マージ先の履歴をさかのぼる
           fetch-depth: 0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - id: scope
+        uses: ./.github/actions/ci-scope
+      - if: "!contains(steps.scope.outputs.affected, '@wiki/e2e')"
+        run: echo "管理画面にも API にも影響する変更が無いので、E2E は流さない" >> "$GITHUB_STEP_SUMMARY"
       # DB は PostgreSQL のコンテナ。wrangler dev の Hyperdrive は TCP の PostgreSQL にしかつなげない（PGlite は使えない）ので、手元の開発（docs/operations.md「ローカル開発」）と同じ PostgreSQL にそろえる。
       # イメージの取得と起動に15秒ほどかかる。services に書くと、終わるまでほかの手順が始まらないので、裏で始めておき、E2E の直前で待つ。
       # この実行の中だけの使い捨ての DB なので、パスワードは付けない
       - name: Start PostgreSQL in the background
+        if: contains(steps.scope.outputs.affected, '@wiki/e2e')
         run: |
           nohup docker run -d --name e2e-postgres -p 5432:5432 \
             -e POSTGRES_HOST_AUTH_METHOD=trust -e POSTGRES_DB=wiki_e2e \
             "postgres:$POSTGRES_VERSION" > "$RUNNER_TEMP/postgres.log" 2>&1 &
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      - if: contains(steps.scope.outputs.affected, '@wiki/e2e')
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
           cache: pnpm
-      - run: pnpm install --frozen-lockfile
+      - if: contains(steps.scope.outputs.affected, '@wiki/e2e')
+        run: pnpm install --frozen-lockfile
 
       # 管理画面は、変えた PR ではここでビルドし（数秒で済む）、変えていない PR では main でビルド済みのもの（キャッシュ）を使う。
       # キャッシュが見つからない・迷うときもここでビルドする（再利用はただの最適化で、古いものを使うほうが高くつく）
       - name: Find admin build to reuse
         id: keys
-        if: "!contains(needs.scope.outputs.affected, '@wiki/admin')"
+        if: contains(steps.scope.outputs.affected, '@wiki/e2e') && !contains(steps.scope.outputs.affected, '@wiki/admin')
         env:
           BASE: origin/${{ github.base_ref }}
         run: |
@@ -210,8 +199,9 @@ jobs:
           restore-keys: ${{ steps.keys.outputs.restore-keys }}
       - name: Choose admin build
         id: admin
+        if: contains(steps.scope.outputs.affected, '@wiki/e2e')
         env:
-          CHANGED: ${{ contains(needs.scope.outputs.affected, '@wiki/admin') }}
+          CHANGED: ${{ contains(steps.scope.outputs.affected, '@wiki/admin') }}
           MATCHED: ${{ steps.cache.outputs.cache-matched-key }}
         run: |
           dist="$PWD/apps/admin/dist"
@@ -235,20 +225,23 @@ jobs:
       # OS のライブラリ（apt）はキャッシュできないので、見つかったときも install-deps で入れる
       - name: Get Playwright version
         id: playwright
+        if: contains(steps.scope.outputs.affected, '@wiki/e2e')
         run: |
           version=$(jq -er '.devDependencies["@playwright/test"]' apps/e2e/package.json)
           echo "version=$version" >> "$GITHUB_OUTPUT"
       - id: browsers
+        if: contains(steps.scope.outputs.affected, '@wiki/e2e')
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}
-      - if: steps.browsers.outputs.cache-hit != 'true'
+      - if: contains(steps.scope.outputs.affected, '@wiki/e2e') && steps.browsers.outputs.cache-hit != 'true'
         run: pnpm --filter @wiki/e2e exec playwright install --with-deps chromium
       - if: steps.browsers.outputs.cache-hit == 'true'
         run: pnpm --filter @wiki/e2e exec playwright install-deps chromium
       # -h を付けて TCP で確かめる（初期化の途中で一度立つ、ソケットだけのサーバーを「準備ができた」と間違えないように）
       - name: Wait for PostgreSQL
+        if: contains(steps.scope.outputs.affected, '@wiki/e2e')
         run: |
           for _ in $(seq 60); do
             if docker exec e2e-postgres pg_isready -h 127.0.0.1 -U postgres -d wiki_e2e 2>/dev/null; then exit 0; fi
@@ -259,6 +252,7 @@ jobs:
           docker logs e2e-postgres
           exit 1
       - name: Run E2E
+        if: contains(steps.scope.outputs.affected, '@wiki/e2e')
         env:
           E2E_ADMIN_DIST: ${{ steps.admin.outputs.dist }}
         # wrangler dev の Hyperdrive は接続先の URL にパスワードが無いと起動しない。DB は trust なので値は何でも通る。

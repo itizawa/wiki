@@ -339,11 +339,10 @@ pnpm exec stryker run --mutate src/home.ts:70-90 --force # 行を指定して、
 
 スキーマを変えたら `pnpm db:generate` でマイグレーションを生成する。
 
-CI（`ci.yml`）は、PR で次のジョブを並べて走らせる。どれも、まず `scope` が確かめるパッケージを決めて（`scripts/ci-scope.sh`）から始まる。
+CI（`ci.yml`）は、PR で次のジョブを並べて走らせる。どのジョブも、まず変更したパッケージと、それに依存するパッケージを調べ（`.github/actions/ci-scope`、中身は `scripts/ci-scope.sh`）、自分の分に影響が無ければそこで終わる（緑になり、流さなかったことが実行の Summary に出る）。
 
 | ジョブ | すること |
 |---|---|
-| `scope` | 変更したパッケージと、それに依存するパッケージを決める |
 | `check` | 依存の脆弱性、lint、型チェック、API 以外のテスト、管理画面のビルド、公開サイトのビルド検査（`build:sample`） |
 | `api-test (1/4)`〜`api-test (4/4)` | API のテストを、テストファイルで4つに分けて流す（`vitest run --shard`）。手元で1つだけ流すときは `pnpm --filter @wiki/api exec vitest run --shard=1/4` |
 | `e2e` | 下の「E2E テスト」 |
@@ -407,7 +406,7 @@ claude                                    # このリポジトリで Claude Code
 - **このプロジェクトの決まり**は `aidlc/spaces/default/memory/project.md` に書いてある（日本語で進める、PR に画面のスクリーンショットを載せる、一覧は `DataList` で作る、など。元は `CLAUDE.md` とこの README）。Unit（実装の単位）はパッケージごとに分け、`packages/shared` を api・admin・site の契約として先に作る（同じファイルの「Unit の分け方」）。決まりを変えたら、こちらも直す。`team.md` は、最初のワークフローの Practices Discovery（チームのやり方の確認）で埋まる
 - **コミットするもの**：`.claude/`（AI-DLC の道具・エージェント・フック・`settings.json`）と `aidlc/`（ルールと、作業ごとの記録）。一人ひとりの設定（`.claude/settings.local.json`、`aidlc.settings.local.json`）と作業中の一時ファイルは `.gitignore` の「AI-DLC: local working files」の節で外してある
 - `.claude/` と `aidlc/` だけを変えた PR では、CI もデプロイも動かない（`ci.yml` `deploy.yml` の `paths-ignore`、`scripts/ci-scope.sh`）
-- `.claude/` の AI-DLC のファイルは手で直さない（作業中は AI-DLC のフックが書き換えを止める）。版を上げるときは、`aidlc update` のあと `aidlc config --harness claude` を流し、変わったファイルをコミットする（[Install and Lifecycle](https://github.com/awslabs/aidlc-workflows/blob/main/docs/guide/18-install-and-lifecycle.md)）。`aidlc/spaces/default/memory/project.md` と `team.md` は上書きされない
+- `.claude/` の AI-DLC のファイルは手で直さない（作業中は AI-DLC のフックが書き換えを止める）。版を上げるときは、`aidlc update` のあと `aidlc config --harness claude` を流し、変わったファイルをコミットする（[Install and Lifecycle](https://github.com/awslabs/aidlc-workflows/blob/main/docs/guide/18-install-and-lifecycle.md)）。`aidlc/spaces/default/memory/project.md` と `team.md` は上書きされない。例外は `settings.json` の `claudeMdExcludes` で、AI-DLC の説明書（`.claude/CLAUDE.md`、23KB）がふだんの会話でも毎回読み込まれるのを外すために足した（クローン先のフォルダ名が `wiki` のときだけ効く）
 - MCP サーバー：AI-DLC が用意している MCP サーバー（context7 と AWS 向けの4つ）は入れていない（`.mcp.json` は wiki の MCP だけのまま）。このプロジェクトは AWS を使わない
 
 ## アクセス解析
