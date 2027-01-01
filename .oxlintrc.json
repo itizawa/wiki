@@ -1,17 +1,27 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
   "plugins": ["typescript"],
-  // 決まりは1つだけ。おすすめの決まり（correctness）もまとめて有効にはしない
+  // 決まりは2つだけ。おすすめの決まり（correctness）もまとめて有効にはしない
   "categories": { "correctness": "off" },
   "rules": {
     // 型アサーション（値 as 型）を書かない。as const は止まらない
-    "typescript/consistent-type-assertions": ["error", { "assertionStyle": "never" }]
+    "typescript/consistent-type-assertions": ["error", { "assertionStyle": "never" }],
+    // 管理画面の一覧は DataList で作る（CLAUDE.md）。MUI の Table を直接使わない
+    "no-restricted-imports": ["error", { "paths": [
+      { "name": "@mui/material/Table", "message": "一覧は components/DataList.tsx で作る" },
+      { "name": "@mui/material", "importNames": ["Table"], "message": "一覧は components/DataList.tsx で作る" }
+    ] }]
   },
   "overrides": [
     {
       // テストは、わざと足りない値や違う型の値を渡すことが多いので対象にしない
       "files": ["**/*.test.ts", "**/*.test.tsx", "**/test/**"],
       "rules": { "typescript/consistent-type-assertions": "off" }
+    },
+    {
+      // 一覧ではなく、グラフに添える数字の表とアクセス解析の表
+      "files": ["apps/admin/src/components/DailyBars.tsx", "apps/admin/src/routes/AnalyticsPage.tsx"],
+      "rules": { "no-restricted-imports": "off" }
     }
   ]
 }

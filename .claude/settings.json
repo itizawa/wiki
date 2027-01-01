@@ -54,6 +54,7 @@
   "env": {
     "AWS_AIDLC_DEFAULT_SCOPE": "classic"
   },
+  "claudeMdExcludes": ["**/wiki/.claude/CLAUDE.md"],
   "hooks": {
     "PreToolUse": [
       {
